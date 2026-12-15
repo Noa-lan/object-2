@@ -51,8 +51,8 @@ const fmt = (iso) => fmtTime(iso) || '—'
       </div>
       <div class="ad-me">
         <span class="ad-me-badge"><ShieldCheck :size="15" /> 管理员</span>
-        <strong>{{ auth.displayName || '林间' }}</strong>
-        <small>{{ auth.email || 'demo@object.space' }}</small>
+        <strong>{{ auth.displayName || '管理员' }}</strong>
+        <small>{{ auth.email }}</small>
       </div>
     </header>
 
@@ -153,7 +153,8 @@ const fmt = (iso) => fmtTime(iso) || '—'
       <div class="ad-panel-head"><h2>成员管理</h2><span>停用后该成员不能接收私信，禁言后不能发布内容。</span></div>
       <div class="ad-members">
         <article v-for="m in social.members" :key="m.id" class="ad-member">
-          <img :src="m.avatar" :alt="m.displayName" />
+          <img v-if="m.avatar" :src="m.avatar" :alt="m.displayName" />
+          <span v-else class="ad-member-initial">{{ (m.displayName || '·').slice(0, 1) }}</span>
           <div class="ad-member-info"><strong>{{ m.displayName }}</strong><small>{{ m.username }} · {{ m.location }}</small><span>{{ m.exhibitionCount }} 个展览 · {{ m.followerCount }} 关注者</span></div>
           <span v-if="m.banned" class="ad-tag ban">已停用</span>
           <span v-else-if="m.muted" class="ad-tag mute">已禁言</span>
@@ -311,6 +312,7 @@ html[data-theme='night'] .ad-page {
 .ad-members { display: flex; flex-direction: column; }
 .ad-member { display: flex; align-items: center; gap: 14px; padding: 13px 0; border-bottom: 1px solid var(--ad-line); }
 .ad-member img { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+.ad-member-initial { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--ad-blue-soft); color: var(--ad-blue); font-family: var(--font-brush); font-size: 20px; flex-shrink: 0; }
 .ad-member-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .ad-member-info strong { font-size: 13px; }
 .ad-member-info small, .ad-member-info span { font-size: 10px; color: var(--ad-ink3); }

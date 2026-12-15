@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowUpRight, MessageCircle, UserPlus, Check, MapPin } from 'lucide-vue-next'
 import { useSocialStore } from '@/stores/social'
@@ -19,6 +19,12 @@ const list = computed(() => {
 })
 const open = (id) => router.push({ name: 'member', params: { id } })
 const chat = (id) => { social.openThread(id); router.push({ name: 'messages', query: { with: id } }) }
+const emptyText = computed(() => {
+  if (filter.value === 'following') return '还没有关注的人。点开一位成员的主页看看 TA 的展览吧。'
+  if (filter.value === 'exh') return '还没有可展示的成员。'
+  return '还没有其他成员。等有人注册后，TA 们会出现在这里。'
+})
+onMounted(() => { social.loadMembers(true) })
 </script>
 
 <template>
@@ -42,7 +48,8 @@ const chat = (id) => { social.openThread(id); router.push({ name: 'messages', qu
     <div v-if="list.length" class="pp-grid">
       <article v-for="(m, i) in list" :key="m.id" class="pp-card" :style="{ '--tone': m.color, '--delay': i * 45 + 'ms' }">
         <button class="pp-avatar-btn" @click="open(m.id)" :title="`进入 ${m.displayName} 的主页`">
-          <img :src="m.avatar" :alt="m.displayName" />
+          <img v-if="m.avatar" :src="m.avatar" :alt="m.displayName" />
+          <span v-else class="pp-initial">{{ m.displayName.slice(0, 1) }}</span>
           <span class="pp-ring"></span>
         </button>
         <div class="pp-info">
@@ -50,7 +57,7 @@ const chat = (id) => { social.openThread(id); router.push({ name: 'messages', qu
           <span class="pp-handle">{{ m.username }}</span>
           <p class="pp-bio">{{ m.bio }}</p>
           <div class="pp-meta"><MapPin :size="11" /> {{ m.location }} <span class="divider-dot">·</span> {{ m.exhibitionCount }} 个展览 <span class="divider-dot">·</span> {{ m.followerCount }} 关注者</div>
-          <div class="pp-tags"><span v-for="t in m.tags" :key="t">#{{ t }}</span></div>
+          <div class="pp-tags" v-if="m.tags?.length"><span v-for="t in m.tags" :key="t">#{{ t }}</span></div>
         </div>
         <div class="pp-actions">
           <button class="pp-follow" :class="{ on: m.following }" @click="social.toggleFollow(m.id)">
@@ -58,12 +65,14 @@ const chat = (id) => { social.openThread(id); router.push({ name: 'messages', qu
           </button>
           <button class="pp-chat" @click="chat(m.id)"><MessageCircle :size="13" /> 私信</button>
         </div>
-        <button class="pp-cover" @click="open(m.id)" :style="{ backgroundImage: `url(${m.exhibitions[0]?.cover})` }">
-          <span>{{ m.exhibitions[0]?.title }}</span><ArrowUpRight :size="14" />
+        <button v-if="m.exhibitions?.[0]" class="pp-cover" @click="open(m.id)" :style="{ backgroundImage: `url(${m.exhibitions[0].cover})` }">
+          <span>{{ m.exhibitions[0].title }}</span><ArrowUpRight :size="14" />
         </button>
       </article>
     </div>
-    <div v-else class="pp-empty">还没有关注的人。点开一位成员的主页看看 TA 的展览吧。</div>
+    <div v-else class="pp-empty">
+      {{ social.membersError ? '成员列表暂时没有加载出来，请刷新重试。' : emptyText }}
+    </div>
   </div>
 </template>
 
@@ -91,6 +100,7 @@ const chat = (id) => { social.openThread(id); router.push({ name: 'messages', qu
 .pp-card:hover { transform: translateY(-4px); box-shadow: 0 18px 44px rgba(20,20,40,.09); border-color: color-mix(in srgb, var(--tone) 55%, transparent); }
 .pp-avatar-btn { position: relative; width: 72px; height: 72px; border-radius: 50%; padding: 3px; background: var(--surface); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--tone) 70%, transparent); }
 .pp-avatar-btn img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+.pp-initial { width: 100%; height: 100%; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--tone) 24%, var(--surface)); color: color-mix(in srgb, var(--tone) 80%, #111); font-family: var(--font-brush); font-size: 30px; }
 .pp-ring { position: absolute; inset: -7px; border-radius: 50%; border: 1px dashed color-mix(in srgb, var(--tone) 45%, transparent); opacity: 0; transition: opacity 300ms, transform 500ms; }
 .pp-card:hover .pp-ring { opacity: 1; transform: rotate(35deg) scale(1.04); }
 .pp-info { min-width: 0; }

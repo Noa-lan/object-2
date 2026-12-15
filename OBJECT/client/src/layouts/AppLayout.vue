@@ -1,12 +1,14 @@
 <script setup>
-import { computed, watch } from 'vue'
+import { computed, watch, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useArchiveStore } from '@/stores/archive'
+import { useSocialStore } from '@/stores/social'
 import AppSidebar from '@/components/AppSidebar.vue'
 import AppTopbar from '@/components/AppTopbar.vue'
 import MobileTabBar from '@/components/MobileTabBar.vue'
 
 const store = useArchiveStore()
+const social = useSocialStore()
 const route = useRoute()
 const shellClass = computed(() => ({
   collapsed: store.sidebarCollapsed,
@@ -14,6 +16,7 @@ const shellClass = computed(() => ({
   'admin-shell': route.name === 'admin'
 }))
 watch(() => route.fullPath, () => store.toggleMobileNav(false))
+onMounted(() => { social.loadAll() })
 </script>
 
 <template>

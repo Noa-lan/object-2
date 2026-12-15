@@ -52,3 +52,22 @@ export const archiveApi = {
   update: (resource, id, payload) => api(`/archive/${resource}/${id}`, { method: 'PATCH', body: payload }),
   remove: (resource, id) => api(`/archive/${resource}/${id}`, { method: 'DELETE' })
 }
+
+/* 交友 / 成员 / 关注 / 私信：全部走后端 SQLite，前端不再保存演示成员或假会话 */
+export const socialApi = {
+  me: () => api('/social/me'),
+  members: () => api('/social/members'),
+  member: (id) => api(`/social/members/${encodeURIComponent(id)}`),
+  follow: (id) => api(`/social/follows/${encodeURIComponent(id)}`, { method: 'POST' }),
+  unfollow: (id) => api(`/social/follows/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  follows: () => api('/social/follows'),
+  threads: () => api('/social/threads'),
+  thread: (id) => api(`/social/threads/${encodeURIComponent(id)}`),
+  sendMessage: (id, content) => api(`/social/messages/${encodeURIComponent(id)}`, { method: 'POST', body: { content } })
+}
+
+export const adminApi = {
+  overview: () => api('/admin/overview'),
+  members: () => api('/admin/members'),
+  setMemberFlag: (id, patch) => api(`/admin/members/${encodeURIComponent(id)}`, { method: 'PATCH', body: patch })
+}

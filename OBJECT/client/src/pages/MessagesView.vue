@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, nextTick, onMounted, watch } from 'vue'
+import { ref, computed, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ChevronLeft, ChevronRight, Search, ArrowUp, Info, Plus, ShieldAlert, UserRound, MessageCircle } from 'lucide-vue-next'
 import { useSocialStore } from '@/stores/social'
@@ -12,16 +12,21 @@ const notice = ref('')
 const search = ref('')
 const listEl = ref(null)
 const mobileChat = ref(false)
+const loading = ref(false)
+const sending = ref(false)
+let pollTimer = null
 
+const previewOf = (t) => t.messages.at(-1)?.text || t.lastText || ''
 const threads = computed(() => social.sortedThreads.filter(t => {
   const m = social.member(t.memberId)
   if (!search.value.trim()) return true
   const q = search.value.toLowerCase()
-  return (m?.displayName || '').toLowerCase().includes(q) || (t.messages.at(-1)?.text || '').toLowerCase().includes(q)
+  return (m?.displayName || '').toLowerCase().includes(q) || previewOf(t).toLowerCase().includes(q)
 }))
 const active = computed(() => social.activeThread || null)
 const peer = computed(() => active.value ? social.member(active.value.memberId) : null)
 const messages = computed(() => active.value?.messages || [])
+const peerInitial = (m) => (m?.displayName || '').slice(0, 1) || '·'
 
 function fmtTime(iso) {
   const t = new Date(iso).getTime()
@@ -52,36 +57,53 @@ function grouped(i) {
 function scrollBottom() {
   nextTick(() => { if (listEl.value) listEl.value.scrollTop = listEl.value.scrollHeight })
 }
-function select(id) {
+
+async function openWith(memberId) {
+  const idStr = String(memberId)
+  social.openThread(idStr)
+  mobileChat.value = true
+  loading.value = true
+  try { await social.loadThread(idStr) } finally { loading.value = false }
+  scrollBottom()
+}
+
+async function select(id) {
   const t = social.threads.find(x => x.id === id)
   if (!t) return
   social.activeThreadId = id
   social.markRead(id)
   mobileChat.value = true
+  loading.value = true
+  try { await social.loadThread(t.memberId) } finally { loading.value = false }
   scrollBottom()
 }
-function send() {
-  if (!active.value || !draft.value.trim()) return
-  const res = social.sendMessage(active.value.memberId, draft.value)
-  if (!res.ok) { notice.value = res.reason; return }
-  notice.value = res.screened ? res.reason : ''
-  draft.value = ''
-  scrollBottom()
+
+async function send() {
+  if (!active.value || !draft.value.trim() || sending.value) return
+  const text = draft.value
+  sending.value = true
+  try {
+    const res = await social.sendMessage(active.value.memberId, text)
+    if (!res.ok) { notice.value = res.reason || '发送失败，请稍后再试'; return }
+    notice.value = res.screened ? res.reason : ''
+    draft.value = ''
+    scrollBottom()
+  } finally { sending.value = false }
 }
 function onKey(e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }
 
-onMounted(() => {
+onMounted(async () => {
+  await social.loadThreads(true)
   const withId = route.query.with
-  if (withId) {
-    const t = social.openThread(String(withId))
-    social.activeThreadId = t.id
-    mobileChat.value = true
-  } else if (!social.activeThreadId && social.sortedThreads.length) {
-    social.activeThreadId = social.sortedThreads[0].id
-    social.markRead(social.activeThreadId)
-  }
+  if (withId) await openWith(String(withId))
+  else if (!social.activeThreadId && social.sortedThreads.length) await select(social.sortedThreads[0].id)
   scrollBottom()
+  pollTimer = window.setInterval(() => {
+    if (active.value && !sending.value && !loading.value) social.refreshThread(active.value.memberId)
+  }, 4000)
 })
+onBeforeUnmount(() => { if (pollTimer) clearInterval(pollTimer) })
+watch(() => route.query.with, (v) => { if (v) openWith(String(v)) })
 watch(() => messages.value.length, scrollBottom)
 watch(active, () => { notice.value = '' }, { deep: false })
 </script>
@@ -101,10 +123,14 @@ watch(active, () => { notice.value = '' }, { deep: false })
         <div class="im-search"><Search :size="14" /><input v-model="search" placeholder="搜索" /></div>
         <div class="im-list">
           <button v-for="t in threads" :key="t.id" class="im-row" :class="{ on: active?.id === t.id }" @click="select(t.id)">
-            <span class="im-avatar"><img :src="social.member(t.memberId)?.avatar" alt="" /><i v-if="t.unread"></i></span>
+            <span class="im-avatar">
+              <img v-if="social.member(t.memberId)?.avatar" :src="social.member(t.memberId).avatar" alt="" />
+              <span v-else class="im-initial">{{ peerInitial(social.member(t.memberId)) }}</span>
+              <i v-if="t.unread"></i>
+            </span>
             <span class="im-row-main">
-              <span class="im-row-top"><strong>{{ social.member(t.memberId)?.displayName }}</strong><small>{{ fmtTime(t.updatedAt) }}</small></span>
-              <span class="im-row-preview">{{ t.messages.at(-1)?.text || '还没有消息，打个招呼吧' }}</span>
+              <span class="im-row-top"><strong>{{ social.member(t.memberId)?.displayName || '成员' }}</strong><small>{{ fmtTime(t.updatedAt) }}</small></span>
+              <span class="im-row-preview">{{ previewOf(t) || '还没有消息，打个招呼吧' }}</span>
             </span>
             <ChevronRight :size="14" class="im-chev" />
           </button>
@@ -118,7 +144,8 @@ watch(active, () => { notice.value = '' }, { deep: false })
         <header class="im-nav">
           <button class="im-nav-back" @click="mobileChat = false"><ChevronLeft :size="22" /></button>
           <div class="im-nav-person">
-            <img :src="peer.avatar" alt="" />
+            <img v-if="peer.avatar" :src="peer.avatar" alt="" />
+            <span v-else class="im-nav-initial">{{ peerInitial(peer) }}</span>
             <div><strong>{{ peer.displayName }}</strong><small>iMessage · {{ peer.username }}</small></div>
           </div>
           <button class="im-nav-info" title="查看主页" @click="router.push({ name: 'member', params: { id: peer.id } })"><Info :size="18" /></button>
@@ -129,7 +156,10 @@ watch(active, () => { notice.value = '' }, { deep: false })
           <template v-for="(m, i) in messages" :key="m.id">
             <div v-if="dayLabel(i)" class="im-time">{{ dayLabel(i) }}</div>
             <div class="im-line" :class="[m.from === 'me' ? 'mine' : 'theirs', grouped(i) ? 'tight' : '']">
-              <img v-if="m.from === 'them' && !grouped(i)" class="im-mini-avatar" :src="peer.avatar" alt="" />
+              <template v-if="m.from === 'them' && !grouped(i)">
+                <img v-if="peer.avatar" class="im-mini-avatar" :src="peer.avatar" alt="" />
+                <span v-else class="im-mini-avatar im-mini-initial">{{ peerInitial(peer) }}</span>
+              </template>
               <span v-else-if="m.from === 'them'" class="im-mini-space"></span>
               <div class="im-bubble" :class="{ pending: m.status === 'pending' }">
                 <span class="im-text">{{ m.text }}</span>
@@ -137,7 +167,8 @@ watch(active, () => { notice.value = '' }, { deep: false })
               </div>
             </div>
           </template>
-          <div v-if="!messages.length" class="im-chat-empty"><MessageCircle :size="26" /><p>发第一条消息，打个招呼吧。</p></div>
+          <div v-if="loading && !messages.length" class="im-chat-empty"><p>正在加载消息…</p></div>
+          <div v-else-if="!messages.length" class="im-chat-empty"><MessageCircle :size="26" /><p>发第一条消息，打个招呼吧。</p></div>
         </div>
 
         <div class="im-compose">
@@ -145,7 +176,7 @@ watch(active, () => { notice.value = '' }, { deep: false })
           <div class="im-input-wrap">
             <input v-model="draft" placeholder="iMessage" @keydown="onKey" />
           </div>
-          <button class="im-send" :disabled="!draft.trim()" @click="send" aria-label="发送"><ArrowUp :size="17" :stroke-width="2.4" /></button>
+          <button class="im-send" :disabled="!draft.trim() || sending" @click="send" aria-label="发送"><ArrowUp :size="17" :stroke-width="2.4" /></button>
         </div>
         <div class="im-compose-note">
           <span v-if="notice">{{ notice }}</span>
@@ -184,6 +215,8 @@ watch(active, () => { notice.value = '' }, { deep: false })
 .im-row.on { background: #3478f6; }
 .im-avatar { position: relative; flex-shrink: 0; width: 44px; height: 44px; border-radius: 50%; overflow: visible; }
 .im-avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+.im-initial { width: 100%; height: 100%; border-radius: 50%; display: grid; place-items: center; background: #d8e4fb; color: #27529d; font-size: 17px; font-weight: 700; }
+.im-row.on .im-initial { background: #fff; color: #3478f6; }
 .im-avatar i { position: absolute; left: -3px; top: 18px; width: 10px; height: 10px; border-radius: 50%; background: #3478f6; border: 2px solid var(--surface); }
 .im-row.on .im-avatar i { border-color: #3478f6; background: #fff; }
 .im-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
@@ -202,6 +235,7 @@ watch(active, () => { notice.value = '' }, { deep: false })
 .im-nav { position: relative; flex-shrink: 0; display: flex; align-items: center; justify-content: center; gap: 10px; height: 66px; padding: 0 16px; border-bottom: 1px solid var(--border-soft); background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(14px); }
 .im-nav-person { display: flex; align-items: center; gap: 10px; }
 .im-nav-person img { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; }
+.im-nav-initial { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: #d8e4fb; color: #27529d; font-size: 14px; font-weight: 700; }
 .im-nav-person div { display: flex; flex-direction: column; gap: 2px; text-align: center; }
 .im-nav-person strong { font-size: 14px; font-weight: 600; }
 .im-nav-person small { font-size: 9.5px; color: var(--text-3); letter-spacing: .02em; }
@@ -214,6 +248,7 @@ watch(active, () => { notice.value = '' }, { deep: false })
 .im-line.tight { margin-bottom: 3px; }
 .im-line.mine { justify-content: flex-end; }
 .im-mini-avatar { width: 26px; height: 26px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+.im-mini-initial { display: grid; place-items: center; background: #d8e4fb; color: #27529d; font-size: 11px; font-weight: 700; }
 .im-mini-space { width: 26px; flex-shrink: 0; }
 .im-bubble { position: relative; max-width: min(74%, 460px); padding: 10px 15px; border-radius: 19px; font-size: 14px; line-height: 1.5; word-break: break-word; animation: bubble-pop 300ms var(--ease-out); }
 @keyframes bubble-pop { from { transform: scale(.9); } to { transform: scale(1); } }

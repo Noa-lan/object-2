@@ -10,8 +10,18 @@ const router = useRouter()
 const social = useSocialStore()
 const id = computed(() => String(route.params.id || ''))
 const m = computed(() => social.member(id.value))
+const loading = ref(false)
 const openExh = ref(null)
 const tilt = ref({ x: 0, y: 0 })
+
+async function fetchMember() {
+  if (!id.value) return
+  loading.value = true
+  try { await social.loadMember(id.value) } finally { loading.value = false }
+  openExh.value = null
+}
+fetchMember()
+watch(id, fetchMember)
 
 const chat = () => { social.openThread(id.value); router.push({ name: 'messages', query: { with: id.value } }) }
 function onMove(e, card) {
@@ -34,22 +44,24 @@ watch(id, () => { openExh.value = null })
 
     <header class="mp-hero">
       <div class="mp-avatar-wrap">
-        <span class="mp-ghost">{{ m.displayName.slice(0, 1) }}</span>
-        <img :src="m.avatar" :alt="m.displayName" class="mp-avatar" />
+        <span class="mp-ghost">{{ (m.displayName || '·').slice(0, 1) }}</span>
+        <img v-if="m.avatar" :src="m.avatar" :alt="m.displayName" class="mp-avatar" />
+        <span v-else class="mp-avatar mp-avatar-initial">{{ (m.displayName || '·').slice(0, 1) }}</span>
         <span class="mp-stamp">NO. {{ String(social.members.indexOf(m) + 1).padStart(2, '0') }}</span>
       </div>
       <div class="mp-hero-text">
         <span class="eyebrow">MEMBER <span class="divider-dot">/</span> {{ m.username }}</span>
         <h1 class="display">{{ m.displayName }}<span class="mp-dot">.</span></h1>
-        <p class="mp-bio">{{ m.bio }}</p>
+        <p class="mp-bio" v-if="m.bio">{{ m.bio }}</p>
+        <p class="mp-bio mp-bio-empty" v-else>这位成员还没有写简介。</p>
         <div class="mp-meta">
-          <span><MapPin :size="12" /> {{ m.location }}</span>
-          <span>加入于 {{ m.joined }}</span>
+          <span v-if="m.location"><MapPin :size="12" /> {{ m.location }}</span>
+          <span v-if="m.joined">加入于 {{ m.joined }}</span>
         </div>
         <div class="mp-stats">
           <span><b>{{ m.exhibitionCount }}</b> 个展览</span>
           <span><b>{{ m.followerCount }}</b> 关注者</span>
-          <span><b>{{ m.tags.length }}</b> 个标签</span>
+          <span v-if="m.tags?.length"><b>{{ m.tags.length }}</b> 个标签</span>
         </div>
         <div class="mp-actions">
           <button class="mp-follow" :class="{ on: m.following }" @click="social.toggleFollow(m.id)">
@@ -57,7 +69,7 @@ watch(id, () => { openExh.value = null })
           </button>
           <button class="mp-chat" @click="chat"><MessageCircle :size="15" /> 发私信</button>
         </div>
-        <div class="mp-tags"><span v-for="t in m.tags" :key="t">#{{ t }}</span></div>
+        <div class="mp-tags" v-if="m.tags?.length"><span v-for="t in m.tags" :key="t">#{{ t }}</span></div>
       </div>
     </header>
 
@@ -69,13 +81,13 @@ watch(id, () => { openExh.value = null })
         </div>
         <span class="mp-exh-count">{{ String(m.exhibitions.length).padStart(2, '0') }} ROOMS</span>
       </div>
-      <div class="mp-grid">
+      <div class="mp-grid" v-if="m.exhibitions.length">
         <button
           v-for="(e, i) in m.exhibitions" :key="e.id" class="mp-card"
           :style="{ '--d': i * 60 + 'ms', transform: `perspective(1200px) rotateX(${tilt.x}deg) rotateY(${tilt.y}deg)` }"
           @mousemove="onMove($event, e)" @mouseleave="resetTilt" @click="openExh = e"
         >
-          <span class="mp-cover" :style="{ backgroundImage: `url(${e.cover})` }"></span>
+          <span class="mp-cover" :style="e.cover ? { backgroundImage: `url(${e.cover})` } : {}"></span>
           <span class="mp-shade"></span>
           <span class="mp-card-top"><i>{{ String(i + 1).padStart(2, '0') }}</i><small>{{ e.date }}</small></span>
           <span class="mp-card-body">
@@ -84,9 +96,10 @@ watch(id, () => { openExh.value = null })
             <em>{{ e.objectCount }} 件藏品 <span class="divider-dot">·</span> {{ e.tone }}</em>
           </span>
           <span class="mp-card-go"><ArrowUpRight :size="16" /></span>
-          <span v-if="e.audio" class="mp-sound">♪ {{ e.audio.name }}</span>
+          <span v-if="e.audio" class="mp-sound">♪ {{ e.audio.name || '配乐' }}</span>
         </button>
       </div>
+      <div v-else class="mp-noexh">TA 还没有公开发布的展览。</div>
     </section>
 
     <!-- 展览详情：轻量沉浸式浮层 -->
@@ -94,7 +107,7 @@ watch(id, () => { openExh.value = null })
       <div v-if="openExh" class="mp-modal" @click.self="openExh = null">
         <div class="mp-modal-inner">
           <button class="mp-close" @click="openExh = null"><X :size="18" /></button>
-          <div class="mp-modal-cover" :style="{ backgroundImage: `url(${openExh.cover})` }"></div>
+          <div class="mp-modal-cover" :style="openExh.cover ? { backgroundImage: `url(${openExh.cover})` } : {}"></div>
           <div class="mp-modal-text">
             <span class="eyebrow">{{ m.displayName }} <span class="divider-dot">/</span> {{ openExh.date }}</span>
             <h3>{{ openExh.title }}</h3>
@@ -114,6 +127,7 @@ watch(id, () => { openExh.value = null })
       </div>
     </Teleport>
   </div>
+  <div v-else-if="loading" class="mp-missing">正在加载成员主页…</div>
   <div v-else class="mp-missing">没有找到这位成员。<button @click="router.push('/app/people')">回到遇见</button></div>
 </template>
 
@@ -125,6 +139,9 @@ watch(id, () => { openExh.value = null })
 .mp-avatar-wrap { position: relative; width: 210px; height: 210px; display: grid; place-items: center; }
 .mp-ghost { position: absolute; font-family: var(--font-outline); font-size: 240px; line-height: 1; color: color-mix(in srgb, var(--tone) 30%, transparent); transform: translate(-30px, -12px); pointer-events: none; }
 .mp-avatar { position: relative; width: 168px; height: 168px; border-radius: 50%; object-fit: cover; box-shadow: 0 0 0 5px var(--surface), 0 0 0 6.5px color-mix(in srgb, var(--tone) 70%, transparent), 0 22px 50px rgba(20,20,40,.16); z-index: 1; }
+.mp-avatar-initial { display: grid; place-items: center; background: color-mix(in srgb, var(--tone) 22%, var(--surface)); color: color-mix(in srgb, var(--tone) 78%, #111); font-family: var(--font-brush); font-size: 72px; }
+.mp-noexh { padding: 34px 0 20px; font-family: var(--font-display); font-size: 17px; color: var(--text-3); }
+.mp-bio-empty { color: var(--text-3); }
 .mp-stamp { position: absolute; right: 4px; bottom: 20px; z-index: 2; font-family: var(--font-poster); font-size: 10px; letter-spacing: .1em; padding: 7px 10px; border-radius: 100px; background: var(--tone); color: #fff; transform: rotate(-9deg); box-shadow: 0 6px 14px rgba(0,0,0,.14); }
 .mp-hero-text h1 { font-family: var(--font-brush); font-size: clamp(52px, 7vw, 92px); line-height: 1; margin: 10px 0 14px; }
 .mp-dot { color: var(--accent); }

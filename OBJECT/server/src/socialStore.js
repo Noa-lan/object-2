@@ -24,6 +24,7 @@ export function publicExhibitions(userId) {
       title: e.title || '未命名展览', subtitle: e.subtitle || '',
       description: e.description || '', cover: e.cover || '',
       objectIds: Array.isArray(e.objectIds) ? e.objectIds : [],
+      audio: e.audio || null,
       updatedAt: e.updatedAt || e.createdAt || ''
     }))
 }
