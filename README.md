@@ -4,7 +4,7 @@
 前端 Vue 3 + Vite，后端 Node/Express，数据库 SQLite（Node 内置 `node:sqlite`），个人独立完成的真实可用作品。
 
 > 部署链接：_（部署后填写，例如 https://object-archive.onrender.com）_
-> 源代码仓库：https://github.com/Noa-lan/object
+> 源代码仓库：https://github.com/Noa-lan/object-2
 
 ---
 
