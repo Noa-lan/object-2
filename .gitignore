@@ -28,6 +28,7 @@ logs/
 dist/
 client/dist/
 client/dist-offline/
+dist-offline/
 
 # ===== 系统与编辑器 =====
 .DS_Store
