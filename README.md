@@ -102,18 +102,38 @@ npm run dev
 
 > 也可在注册页用任意邮箱自助注册（开发模式验证码会回传到页面，便于演示；生产环境须把 `AUTH_DEV_EXPOSE_CODES` 设为 `0` 并配置 SMTP）。用 `ADMIN_EMAILS` 里的邮箱完成注册与邮箱验证后，登录即自动拥有管理员入口，无需其他操作。
 
-## 部署到 Render（公网访问）
+## 部署到 Render（公网真实注册 / 真实验证码 / 真模型）
 
-1. 代码推送到 GitHub 仓库（根目录含本 README，`.gitignore` 已排除密钥与数据库）。
-2. Render 新建 **Web Service**，连接该仓库，配置：
-   - **Build Command**：`cd client && npm install && npm run build && cd ../server && npm install`
-   - **Start Command**：`node src/index.js`（工作目录 `server`）
-   - **环境变量**：复制 `server/.env.example` 的键到 Render，`PUBLIC_URL`/`CORS_ORIGIN` 填 Render 给你的公网域名，`COOKIE_SECURE=1`，`AUTH_DEV_EXPOSE_CODES=0`，填好 SMTP，并填 `DEEPSEEK_API_KEY`（可选 `DEEPSEEK_TRACKING_ID`）让小 o 在公网也是真模型；前后端同源部署时 `requireSameOrigin` 会自动放行与 Host 一致的请求。
-3. 首次部署后，用 Render Shell 在 `server` 目录执行一次 `npm run migrate` 建表并创建演示账号。
-4. **数据持久化**：Render 免费层文件系统重启不保留，SQLite 文件会丢。两种处理方式：
-   - 挂载 **Persistent Disk** 并把 `OBJECT_DATA_DIR` 指向挂载目录（推荐，需付费层）；
-   - 或改用免费 PostgreSQL（Supabase），在 README 说明数据库变更。
-   答届时若强调数据持久化，请说明此项取舍。
+> 说明：GitHub Pages 只能托管静态文件，**不能**运行 Node 后端，所以公网真实注册需要的服务端（Express + SQLite + SMTP 发码 + DeepSeek）必须部署到 Render 这类 Node 托管平台。本仓库根目录下另有 `index.html` 等 GitHub Pages 静态预览文件，**不影响** Render 使用 `OBJECT/server` 启动；Render 的 Root Directory 保持留空即可。
+
+1. 代码已推送到 GitHub 仓库（含本 README，`.gitignore` 已排除 `.env`、数据库与 `node_modules`）。Render 用 GitHub 账号登录后会自动识别仓库。
+2. Render 控制台 **New → Web Service**，连接本仓库，按下面填写：
+   - **Root Directory**：留空（不要填 `OBJECT/server`，否则会找不到同级 `client`）
+   - **Runtime**：Node（仓库根目录 `.node-version` 为 `22`，需 Node 22.5+ 才有内置 `node:sqlite`）
+   - **Build Command**：`cd OBJECT/client && npm install && npm run build && cd ../server && npm install`
+   - **Start Command**：`node OBJECT/server/src/index.js`
+   - **Instance Type**：Starter（约 $7/月）。原因见下方「免费层限制」；只是临时演示可先选 Free 体验，但真实注册与数据保留必须用付费实例 + 磁盘。
+3. **添加持久磁盘**（让 SQLite 注册数据不丢）：服务页 **Disks → Add Disk**，Mount Path 填 `/var/data`，大小 1 GB；随后在 **Environment** 增加 `OBJECT_DATA_DIR=/var/data`。首次部署后打开 **Shell** 执行：
+   ```bash
+   cd OBJECT/server && npm run migrate
+   ```
+   这会幂等建表并创建演示账号（只需执行一次；重复执行不会覆盖已有用户数据）。
+4. **Environment 环境变量**（逐项添加；密钥只放在 Render 控制台，不进代码仓库）：
+   - 站点：`PUBLIC_URL=https://<你的服务名>.onrender.com`、`CORS_ORIGIN=https://<你的服务名>.onrender.com`、`COOKIE_SECURE=1`、`AUTH_DEV_EXPOSE_CODES=0`
+   - 邮件（真实发验证码）：`SMTP_HOST=smtp.qq.com`、`SMTP_PORT=465`、`SMTP_SECURE=1`、`SMTP_USER=<你的 QQ 邮箱>`、`SMTP_PASSWORD=<QQ 邮箱授权码>`、`SMTP_FROM=OBJECT. <<你的 QQ 邮箱>>`
+   - 管理员（唯一）：`ADMIN_EMAILS=<你的 QQ 邮箱>`；未填则**没有任何管理员**
+   - 小 o：`DEEPSEEK_API_KEY=<你的密钥>`、`DEEPSEEK_MODEL=deepseek-chat`、`DEEPSEEK_BASE_URL=https://api.deepseek.com`、可选 `DEEPSEEK_TRACKING_ID=<追踪 ID>`
+   - 可选：`DEMO_EMAIL` / `DEMO_PASSWORD`（migrate 创建演示账号用）
+   - `PORT` 由 Render 自动注入，无需填写；`OBJECT_DATA_DIR` 见上一步磁盘挂载。
+5. 部署完成后打开 `https://<你的服务名>.onrender.com`：用注册页填邮箱 → QQ 邮箱收到 6 位真实验证码 → 验证后即创建真实账号并登录。用 `ADMIN_EMAILS` 里的邮箱完成注册验证后自动拥有管理台入口；`/api/health` 应返回 `ok: true`、`mail: smtp`、`deepseek: configured`、`storage: sqlite`。
+6. 把这个 `onrender.com` 地址填回 README 顶部「部署链接」，并把 GitHub 仓库地址填到「源代码仓库」；答辩时可直接说明 SQLite 文件位于 Render 持久磁盘 `/var/data/object.db`。
+
+### Render 免费层的限制（2025-09 起，务必了解）
+
+- **出站 SMTP 被封**：免费 Web Service 禁止访问 SMTP 端口 25 / 465 / 587，QQ 邮箱验证码发不出去（连接超时）。需升级任意付费实例（如 Starter $7/月）才允许 465/587；或改走 HTTPS 邮件 API（需改 `mailer.js` 并换成 Resend/SendGrid 等）。
+- **文件系统是临时的**：免费实例 15 分钟无请求会休眠，且每次休眠/重启/重新部署都会清空本地 SQLite 文件，读者刚注册的账号会丢；持久磁盘（Persistent Disk，按 GB 计费）只能挂在付费实例上。
+- 若只想零成本公网展示：可继续用 GitHub Pages 静态预览版（小 o 为本地演示、不发真实邮件），或用本机运行 `OBJECT/server` 配合内网穿透/Cloudflare Tunnel 临时提供真实注册（电脑需保持开机）。
+- Supabase 属于数据库 + 登录 + 存储的 BaaS，不托管本项目现有的 Express + SQLite 后端；要用 Supabase 需把存储层改写为 Postgres / Supabase Auth 并另找后端宿主，改动量远大于直接用 Render，当前项目不采用。
 
 ## 考核提交清单
 
