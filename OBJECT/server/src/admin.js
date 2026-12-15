@@ -2,16 +2,13 @@
    管理员身份：只能由服务端配置决定（部署者/我），用户无法自封。
    - ADMIN_EMAILS 逗号分隔，写在 server/.env 或部署平台环境变量里
    - 不提供任何「申请成为管理员 / 设置角色」的接口
-   - 未配置时默认 demo@object.space（仅本地演示）
+   - 未配置 ADMIN_EMAILS 时没有任何管理员（不会回退到演示账号，避免生产误用）
    ============================================================ */
 import { normalizeEmail } from './accountStore.js'
 
-const DEFAULT_ADMIN = 'demo@object.space'
-
 export function adminEmails() {
   const raw = String(process.env.ADMIN_EMAILS || '').trim()
-  const list = raw ? raw.split(',').map(normalizeEmail).filter(Boolean) : []
-  return list.length ? list : [DEFAULT_ADMIN]
+  return raw ? raw.split(',').map(normalizeEmail).filter(Boolean) : []
 }
 
 export function isAdminEmail(email) {

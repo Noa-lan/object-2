@@ -64,7 +64,7 @@
 
 ## 5. 运维（环境变量 / 日志 / 备份 / 回滚）
 
-- **环境变量**：所有密钥只在服务端，见 `server/.env.example`；`.env` 与数据库文件均被 `.gitignore` 排除。`DEEPSEEK_API_KEY` / `DEEPSEEK_MODEL` / `DEEPSEEK_BASE_URL` 控制智能体模型，可选的 `DEEPSEEK_TRACKING_ID` 随请求以 `X-Tracking-Id` 头发送（不参与鉴权）；未配置密钥时自动回退服务端内置回复，前端仍保留本地人格引擎兜底。`ADMIN_EMAILS` 指定管理员邮箱白名单（部署者才有权限改），`SENSITIVE_WORDS` 可追加自定义敏感词。
+- **环境变量**：所有密钥只在服务端，见 `server/.env.example`；`.env` 与数据库文件均被 `.gitignore` 排除。`DEEPSEEK_API_KEY` / `DEEPSEEK_MODEL` / `DEEPSEEK_BASE_URL` 控制智能体模型，可选的 `DEEPSEEK_TRACKING_ID` 随请求以 `X-Tracking-Id` 头发送（不参与鉴权）；未配置密钥时自动回退服务端内置回复，前端仍保留本地人格引擎兜底。`ADMIN_EMAILS` 指定管理员邮箱白名单（部署者才有权限改；只有名单里的邮箱是管理员，留空则无人可进入管理台），`SENSITIVE_WORDS` 可追加自定义敏感词。
 - **日志**：服务启动打印存储/邮件/AI 状态；请求错误打 `[api]` 日志；`npm run mail:check` 自检邮件通道。
 - **备份**：SQLite 是单文件 `server/data/object.db`，定期复制该文件即可（备份前先停服或执行 `PRAGMA wal_checkpoint`；本项目的健康检查会确保 WAL 合并）。
 - **回滚**：保留上一份 `object.db`，替换后重启即回滚；表结构变更通过 `npm run migrate`（幂等）执行。
@@ -98,9 +98,9 @@ npm run dev
 
 | 邮箱 | 密码 | 说明 |
 |---|---|---|
-| `demo@object.space` | `Object2026` | 已验证邮箱、管理员；**首次登录为空档案**（页面自带「还没有长出新叶子」空态引导），自行收进物件即可看到成长树长叶 |
+| `demo@object.space` | `Object2026` | 普通已验证账号；**首次登录为空档案**（页面自带「还没有长出新叶子」空态引导），自行收进物件即可看到成长树长叶。管理员仅由 `ADMIN_EMAILS` 指定的邮箱担任（本项目为部署者 QQ 邮箱），演示账号默认没有管理权限 |
 
-> 也可在注册页用任意邮箱自助注册（开发模式验证码会回传到页面，便于演示；生产环境须把 `AUTH_DEV_EXPOSE_CODES` 设为 `0` 并配置 SMTP）。
+> 也可在注册页用任意邮箱自助注册（开发模式验证码会回传到页面，便于演示；生产环境须把 `AUTH_DEV_EXPOSE_CODES` 设为 `0` 并配置 SMTP）。用 `ADMIN_EMAILS` 里的邮箱完成注册与邮箱验证后，登录即自动拥有管理员入口，无需其他操作。
 
 ## 部署到 Render（公网访问）
 
