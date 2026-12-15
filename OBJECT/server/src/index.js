@@ -1,0 +1,84 @@
+/* ============================================================
+   OBJECT. — AI 伙伴 / THE QUIET ROOM 后端服务
+   启动：npm install && cp .env.example .env && npm run dev
+   前端 vite 已把 /api 代理到 3001。
+   ============================================================ */
+import 'dotenv/config'
+import express from 'express'
+import cors from 'cors'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import aiRoutes from './routes/ai.js'
+import communityRoutes from './routes/community.js'
+import authRoutes from './routes/auth.js'
+import meRoutes from './routes/me.js'
+import archiveRoutes from './routes/archive.js'
+import { socialRouter, adminRouter } from './routes/social.js'
+import { seed } from './store.js'
+import { requireSameOrigin } from './auth.js'
+import { isDevExpose, mailChannel } from './mailer.js'
+import { ping } from './db.js'
+
+const app = express()
+const PORT = Number(process.env.PORT) || 3001
+
+app.use(cors({ origin: (process.env.CORS_ORIGIN || 'http://127.0.0.1:5173').split(','), credentials: true }))
+app.use(express.json({ limit: '64kb' }))
+// 写请求的同源校验：配合 HttpOnly + SameSite=Lax 的会话 cookie 防 CSRF
+app.use('/api', (req, res, next) => (req.method === 'GET' || req.method === 'HEAD' ? next() : requireSameOrigin(req, res, next)))
+
+let dbState = { ok: false, error: '尚未检测' }
+
+app.get('/api/health', (req, res) => res.json({
+  ok: true,
+  auth: 'server-session',
+  passwordHash: 'argon2id',
+  deepseek: process.env.DEEPSEEK_API_KEY ? 'configured' : 'demo-fallback',
+  storage: dbState.ok ? (dbState.mode || 'mysql') : 'unavailable',
+  database: dbState.ok ? dbState.database : null,
+  storageError: dbState.ok ? null : dbState.error,
+  mail: mailChannel()
+}))
+
+app.use('/api/auth', authRoutes)
+app.use('/api/me', meRoutes)
+app.use('/api/archive', archiveRoutes)
+app.use('/api/ai', aiRoutes)
+app.use('/api/community', communityRoutes)
+app.use('/api/social', socialRouter)
+app.use('/api/admin', adminRouter)
+
+// 生产模式：托管前端构建产物，单端口对外（Render 部署用）
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const clientDist = path.resolve(__dirname, '..', '..', 'client', 'dist')
+if (fs.existsSync(clientDist)) {
+  app.use(express.static(clientDist))
+  // SPA 兜底：非 /api 且非真实文件的 GET 一律回 index.html
+  app.get(/^\/(?!api\/).*/, (req, res) => res.sendFile(path.join(clientDist, 'index.html')))
+}
+
+app.use((err, req, res, next) => {
+  console.error('[api]', err)
+  if (res.headersSent) return next(err)
+  res.status(500).json({ error: '服务器开小差了' })
+})
+
+// 启动前先真连一次库：连不上就明确报错退出，绝不静默退化成内存存储（那会让用户以为数据存住了）
+dbState = await ping()
+if (!dbState.ok) {
+  console.error('数据库连接失败，服务未启动。')
+  console.error(`  ${dbState.error}`)
+  console.error('  → 检查数据目录是否可写（默认 server/data/，或环境变量 OBJECT_DB_FILE）')
+  console.error('  → 首次部署先跑一次 npm run migrate 建库建表')
+  process.exit(1)
+}
+
+seed()
+app.listen(PORT, () => {
+  console.log(`OBJECT. API → http://127.0.0.1:${PORT}`)
+  console.log(`  认证: 服务端会话（HttpOnly cookie）· 密码 Argon2id · 验证码/重置令牌带过期`)
+  console.log(`  邮件: ${mailChannel() === 'smtp' ? `SMTP（${process.env.SMTP_HOST}）` : '开发模式（只打印到控制台，不发邮件）'}${isDevExpose() ? ' · 开发回传验证码已开启（生产须关闭 AUTH_DEV_EXPOSE_CODES）' : ''}`)
+  console.log(`  DeepSeek: ${process.env.DEEPSEEK_API_KEY ? process.env.DEEPSEEK_MODEL || 'deepseek-chat' : '未配置密钥 → 服务端降级回复，SSE 链路照常可用'}`)
+  console.log(`  存储: SQLite ${dbState.version} · 库 ${dbState.database}`)
+})

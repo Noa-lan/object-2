@@ -1,0 +1,209 @@
+/* ============================================================
+   OBJECT. — Design tokens
+   Two complete, independently art-directed theme systems.
+   ============================================================ */
+
+@font-face {
+  font-family: 'Cormorant Garamond';
+  src: url('/fonts/cormorant-latin.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Cormorant Garamond';
+  src: url('/fonts/cormorant-italic-latin.woff2') format('woff2');
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Inter';
+  src: url('/fonts/inter-latin.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+/* 用户提供的四款字体：只用于局部标题/书写区，不替换全局正文 */
+@font-face {
+  font-family: '3Dumb';
+  src: url('/fonts/3dumb.ttf') format('truetype');
+  font-style: normal; font-weight: 400; font-display: swap;
+}
+@font-face {
+  font-family: 'Chunk Five Print';
+  src: url('/fonts/chunk-five-print.otf') format('opentype');
+  font-style: normal; font-weight: 400; font-display: swap;
+}
+@font-face {
+  font-family: 'XiangJiao Brush';
+  src: url('/fonts/xiangjiao.ttf') format('truetype');
+  font-style: normal; font-weight: 400; font-display: swap;
+}
+@font-face {
+  font-family: 'Lemi Shouguang';
+  src: url('/fonts/lemi-shouguang.ttf') format('truetype');
+  font-style: normal; font-weight: 400; font-display: swap;
+}
+
+:root,
+html[data-theme='day'] {
+  color-scheme: light;
+
+  /* Surfaces — pure white, as requested */
+  --bg: #ffffff;
+  --bg-2: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f5f7fb;
+  --surface-inset: #f5f7fb;
+
+  /* Type */
+  --text: #14161c;
+  --text-2: #666d7a;
+  --text-3: #9aa1ad;
+  --text-on-accent: #ffffff;
+
+  /* Lines */
+  --border: #e6e9f0;
+  --border-strong: #cfd5e2;
+  --border-soft: rgba(20, 22, 28, 0.07);
+
+  /* Accent — pixel blue */
+  --accent: #2f4fe8;
+  --accent-2: #6b7cf0;
+  --accent-soft: rgba(47, 79, 232, 0.10);
+  --accent-line: rgba(47, 79, 232, 0.38);
+
+  /* Depth */
+  --shadow-sm: 0 2px 10px rgba(24, 36, 90, 0.05);
+  --shadow: 0 12px 38px rgba(24, 36, 90, 0.09);
+  --shadow-hover: 0 20px 54px rgba(24, 36, 90, 0.16);
+  --glow: 0 0 0 1px rgba(47, 79, 232, 0.28);
+
+  /* Imagery */
+  --img-filter: saturate(0.98);
+  --img-hover-filter: saturate(1.06);
+  --image-scrim: linear-gradient(180deg, rgba(12, 18, 40, 0) 45%, rgba(12, 18, 40, 0.62) 100%);
+  --placeholder: #eef1f7;
+
+  --nav-active-bg: rgba(47, 79, 232, 0.075);
+  --selection: rgba(47, 79, 232, 0.2);
+
+  /* Landing / pixel-playground palette */
+  --lp-bg: #ffffff;
+  --lp-ink: #14161c;
+  --lp-ink-2: #6b7280;
+  --lp-dot: #2f4fe8;
+  --lp-dot-soft: rgba(47, 79, 232, 0.24);
+  --lp-line: #e6e9f0;
+  --lp-warm: #ff5a36;
+
+  /* Liquid glass — 登录 / 注册框 */
+  --glass-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.58) 0%, rgba(255, 255, 255, 0.26) 46%, rgba(232, 238, 255, 0.42) 100%);
+  --glass-border: rgba(255, 255, 255, 0.9);
+  --glass-edge: rgba(47, 79, 232, 0.14);
+  --glass-shadow: 0 26px 64px rgba(24, 36, 90, 0.14), 0 2px 10px rgba(24, 36, 90, 0.06);
+  --glass-inset: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 -1px 0 rgba(47, 79, 232, 0.07);
+  --glass-input: rgba(255, 255, 255, 0.58);
+  --glass-input-border: rgba(47, 79, 232, 0.15);
+  --glass-sheen: rgba(255, 255, 255, 0.85);
+  --glass-blur: 22px;
+}
+
+html[data-theme='night'] {
+  color-scheme: dark;
+
+  /* Surfaces — deep charcoal, never flat black */
+  --bg: #101114;
+  --bg-2: #17191e;
+  --surface: #20232a;
+  --surface-2: #262a32;
+  --surface-inset: #1b1e24;
+
+  /* Type */
+  --text: #f3f1ec;
+  --text-2: #969ba5;
+  --text-3: #6f7580;
+  --text-on-accent: #14121a;
+
+  /* Lines */
+  --border: #343943;
+  --border-strong: #4a505c;
+  --border-soft: rgba(243, 241, 236, 0.07);
+
+  /* Accent — controlled violet + cool blue */
+  --accent: #c3a1ff;
+  --accent-2: #91c9e8;
+  --accent-soft: rgba(195, 161, 255, 0.13);
+  --accent-line: rgba(195, 161, 255, 0.42);
+
+  /* Depth */
+  --shadow-sm: 0 2px 12px rgba(0, 0, 0, 0.35);
+  --shadow: 0 14px 44px rgba(0, 0, 0, 0.48);
+  --shadow-hover: 0 22px 64px rgba(0, 0, 0, 0.68);
+  --glow: 0 0 0 1px rgba(195, 161, 255, 0.4), 0 10px 34px rgba(195, 161, 255, 0.12);
+
+  /* Imagery — artworks illuminated against the dark room */
+  --img-filter: brightness(0.9) saturate(0.94) contrast(1.03);
+  --img-hover-filter: brightness(1.02) saturate(1.04) contrast(1.02);
+  --image-scrim: linear-gradient(180deg, rgba(8, 9, 12, 0) 42%, rgba(8, 9, 12, 0.78) 100%);
+  --placeholder: #262a32;
+
+  --nav-active-bg: rgba(195, 161, 255, 0.1);
+  --selection: rgba(195, 161, 255, 0.28);
+
+  /* Landing / pixel-playground palette — after dark */
+  --lp-bg: #101114;
+  --lp-ink: #f3f1ec;
+  --lp-ink-2: #969ba5;
+  --lp-dot: #c3a1ff;
+  --lp-dot-soft: rgba(195, 161, 255, 0.22);
+  --lp-line: #343943;
+  --lp-warm: #ff8a5c;
+
+  /* Liquid glass — after dark */
+  --glass-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0.05) 46%, rgba(195, 161, 255, 0.11) 100%);
+  --glass-border: rgba(255, 255, 255, 0.22);
+  --glass-edge: rgba(195, 161, 255, 0.3);
+  --glass-shadow: 0 28px 72px rgba(0, 0, 0, 0.58), 0 2px 12px rgba(0, 0, 0, 0.4);
+  --glass-inset: inset 0 1px 0 rgba(255, 255, 255, 0.3), inset 0 -1px 0 rgba(0, 0, 0, 0.32);
+  --glass-input: rgba(255, 255, 255, 0.07);
+  --glass-input-border: rgba(255, 255, 255, 0.17);
+  --glass-sheen: rgba(255, 255, 255, 0.17);
+  --glass-blur: 24px;
+}
+
+:root {
+  --font-display: 'Cormorant Garamond', 'Times New Roman', Georgia, serif;
+  --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+  --font-cn: 'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+  /* 局部字体：英文空心轮廓 / 英文粗印刷 / 中文粗笔刷 / 中文细手札 */
+  --font-outline: '3Dumb', 'Inter', sans-serif;
+  --font-poster: 'Chunk Five Print', 'Times New Roman', serif;
+  --font-brush: 'XiangJiao Brush', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-hand: 'Lemi Shouguang', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+
+  --sidebar-w: 244px;
+  --sidebar-w-collapsed: 76px;
+  --topbar-h: 72px;
+  --page-pad: clamp(24px, 4.2vw, 72px);
+  --content-max: 1560px;
+
+  --r-sm: 2px;
+  --r-md: 4px;
+  --r-lg: 6px;
+
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --t-micro: 180ms;
+  --t-hover: 320ms;
+  --t-modal: 320ms;
+  --t-page: 420ms;
+  --t-reveal: 760ms;
+
+  --z-cursor: 9999;
+  --z-toast: 8000;
+  --z-modal: 7000;
+  --z-topbar: 200;
+  --z-sidebar: 300;
+}

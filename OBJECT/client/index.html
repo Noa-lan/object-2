@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="day">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="OBJECT. 个人数字档案馆 —— 把喜欢的东西，都收进来。电影、书、唱片、去过的地方，和附着在它们上面的记忆。" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' fill='%232f4fe8'/><rect x='12' y='12' width='18' height='18' fill='%23ffffff'/><rect x='34' y='12' width='18' height='18' fill='%23ffffff' opacity='.55'/><rect x='12' y='34' width='18' height='18' fill='%23ffffff' opacity='.75'/><rect x='34' y='34' width='18' height='18' fill='%23ffffff'/></svg>" />
+    <title>OBJECT. — 把喜欢的东西，都收进来</title>
+    <script>
+      // Apply the persisted / system theme before first paint to avoid a flash.
+      (function () {
+        var saved = null
+        try { saved = localStorage.getItem('object.theme') } catch (e) {}
+        var forced = new URLSearchParams(location.search).get('theme')
+        var theme = forced === 'day' || forced === 'night' ? forced
+          : saved || (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'day')
+        if (forced) { try { localStorage.setItem('object.theme', theme) } catch (e) {} }
+        document.documentElement.setAttribute('data-theme', theme)
+      })()
+    </script>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,54 @@
+/* ============================================================
+   服务端 API 封装
+   - 会话在 HttpOnly cookie 里，浏览器自动带上（credentials: include）
+   - 前端不保存、不生成、不伪造任何身份令牌
+   - 401 统一抛 ApiError，由 auth store 决定清空登录态
+   ============================================================ */
+export class ApiError extends Error {
+  constructor(status, body) {
+    super(body?.error || `请求失败（${status}）`)
+    this.status = status
+    this.code = body?.code || ''
+    this.body = body || {}
+  }
+}
+
+export async function api(path, { method = 'GET', body, signal, headers = {} } = {}) {
+  const res = await fetch(`/api${path}`, {
+    method,
+    credentials: 'include',
+    signal,
+    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', ...headers },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {})
+  })
+  let data = {}
+  try { data = await res.json() } catch (e) { /* 空响应 */ }
+  if (!res.ok) throw new ApiError(res.status, data)
+  return data
+}
+
+export const authApi = {
+  config: () => api('/auth/config'),
+  me: () => api('/auth/me'),
+  register: (payload) => api('/auth/register', { method: 'POST', body: payload }),
+  sendCode: (payload) => api('/auth/send-code', { method: 'POST', body: payload }),
+  verifyEmail: (payload) => api('/auth/verify-email', { method: 'POST', body: payload }),
+  login: (payload) => api('/auth/login', { method: 'POST', body: payload }),
+  forgot: (payload) => api('/auth/forgot-password', { method: 'POST', body: payload }),
+  reset: (payload) => api('/auth/reset-password', { method: 'POST', body: payload }),
+  logout: () => api('/auth/logout', { method: 'POST' }),
+  patchProfile: (payload) => api('/auth/profile', { method: 'PATCH', body: payload })
+}
+
+export const archiveApi = {
+  all: () => api('/archive'),
+  save: (payload) => api('/archive', { method: 'PUT', body: payload }),
+  list: (resource, params = {}) => {
+    const q = new URLSearchParams(params).toString()
+    return api(`/archive/${resource}${q ? '?' + q : ''}`)
+  },
+  create: (resource, payload) => api(`/archive/${resource}`, { method: 'POST', body: payload }),
+  get: (resource, id) => api(`/archive/${resource}/${id}`),
+  update: (resource, id, payload) => api(`/archive/${resource}/${id}`, { method: 'PATCH', body: payload }),
+  remove: (resource, id) => api(`/archive/${resource}/${id}`, { method: 'DELETE' })
+}
