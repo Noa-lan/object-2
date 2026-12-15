@@ -23,8 +23,8 @@ const genericFail = (res) => res.status(401).json({ error: '邮箱或密码不�
 
 /* 注册时按「实际投递结果」给文案：只有真的发出去才说已发送 */
 const codeMessage = (channel) => (
-  channel === 'smtp' ? '验证码已发送到你的邮箱'
-    : channel === 'smtp-failed' ? '邮件发送失败，请检查邮件服务配置后重试'
+  (channel === 'smtp' || channel === 'http') ? '验证码已发送到你的邮箱'
+    : (channel === 'smtp-failed' || channel === 'http-failed') ? '邮件发送失败，请检查邮件服务配置后重试'
       : '未配置邮件服务，验证码不会发到邮箱'
 )
 /* 发码 / 找回要防枚举：文案只取决于配置，不泄露账号是否存在 */

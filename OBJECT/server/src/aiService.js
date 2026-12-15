@@ -26,9 +26,9 @@ AGENT ABILITY: You are given a short summary of the user's own archive. Use it t
 LENGTH: compact mini chat bubble, default 1-4 sentences; structured but concise if detail is requested. You accompany the user's exploration of their own archive; you do not dominate the experience.`
 
 /** 只把「当前用户自己的档案」做成极简摘要，交给模型当 agent 记忆；不含私密笔记/凭据 */
-function archiveBrief(userId) {
+async function archiveBrief(userId) {
   try {
-    const a = readArchive(userId) || {}
+    const a = (await readArchive(userId)) || {}
     const objs = Array.isArray(a.objects) ? a.objects : []
     const cols = Array.isArray(a.collections) ? a.collections : []
     const exhs = Array.isArray(a.exhibitions) ? a.exhibitions : []
@@ -127,7 +127,8 @@ export async function handleChat(req, res) {
   const cid = ensureConversation(req.user.id, req.body.conversationId)
   addMessage(cid, 'user', check.text)
   const ctx = cleanContext(req.body.context)
-  const system = buildSystemPrompt(ctx, archiveBrief(req.user.id))
+  const brief = await archiveBrief(req.user.id)
+  const system = buildSystemPrompt(ctx, brief)
   const history = getMessages(cid, 12)
 
   res.status(200).set({

@@ -2,6 +2,7 @@
    OBJECT. — AI 伙伴 / THE QUIET ROOM 后端服务
    启动：npm install && cp .env.example .env && npm run dev
    前端 vite 已把 /api 代理到 3001。
+   部署：单端口同时托管 API 与前端构建产物（client/dist）。
    ============================================================ */
 import 'dotenv/config'
 import express from 'express'
@@ -15,7 +16,6 @@ import authRoutes from './routes/auth.js'
 import meRoutes from './routes/me.js'
 import archiveRoutes from './routes/archive.js'
 import { socialRouter, adminRouter } from './routes/social.js'
-import { seed } from './store.js'
 import { requireSameOrigin } from './auth.js'
 import { isDevExpose, mailChannel } from './mailer.js'
 import { ping } from './db.js'
@@ -35,10 +35,11 @@ app.get('/api/health', (req, res) => res.json({
   auth: 'server-session',
   passwordHash: 'argon2id',
   deepseek: process.env.DEEPSEEK_API_KEY ? 'configured' : 'demo-fallback',
-  storage: dbState.ok ? (dbState.mode || 'mysql') : 'unavailable',
+  storage: dbState.ok ? 'sqlite' : 'unavailable',
+  storageBackend: dbState.ok ? dbState.mode : null, // sqlite（本地文件）| turso（云库）
   database: dbState.ok ? dbState.database : null,
   storageError: dbState.ok ? null : dbState.error,
-  mail: mailChannel()
+  mail: mailChannel() // smtp | http（Brevo HTTPS API）| dev-console
 }))
 
 app.use('/api/auth', authRoutes)
@@ -69,16 +70,22 @@ dbState = await ping()
 if (!dbState.ok) {
   console.error('数据库连接失败，服务未启动。')
   console.error(`  ${dbState.error}`)
-  console.error('  → 检查数据目录是否可写（默认 server/data/，或环境变量 OBJECT_DB_FILE）')
-  console.error('  → 首次部署先跑一次 npm run migrate 建库建表')
+  console.error('  → 本地：检查数据目录是否可写（默认 server/data/，或环境变量 OBJECT_DB_FILE）')
+  console.error('  → 云端：检查 TURSO_DATABASE_URL / TURSO_AUTH_TOKEN 是否正确、是否过期')
   process.exit(1)
 }
 
-seed()
+const mailLog = () => {
+  const c = mailChannel()
+  if (c === 'smtp') return `SMTP（${process.env.SMTP_HOST}）`
+  if (c === 'http') return `HTTPS 邮件 API（${process.env.MAIL_API_PROVIDER || 'brevo'}）`
+  return '开发模式（只打印到控制台，不发邮件）'
+}
+
 app.listen(PORT, () => {
   console.log(`OBJECT. API → http://127.0.0.1:${PORT}`)
   console.log(`  认证: 服务端会话（HttpOnly cookie）· 密码 Argon2id · 验证码/重置令牌带过期`)
-  console.log(`  邮件: ${mailChannel() === 'smtp' ? `SMTP（${process.env.SMTP_HOST}）` : '开发模式（只打印到控制台，不发邮件）'}${isDevExpose() ? ' · 开发回传验证码已开启（生产须关闭 AUTH_DEV_EXPOSE_CODES）' : ''}`)
+  console.log(`  邮件: ${mailLog()}${isDevExpose() ? ' · 开发回传验证码已开启（生产须关闭 AUTH_DEV_EXPOSE_CODES）' : ''}`)
   console.log(`  DeepSeek: ${process.env.DEEPSEEK_API_KEY ? process.env.DEEPSEEK_MODEL || 'deepseek-chat' : '未配置密钥 → 服务端降级回复，SSE 链路照常可用'}`)
-  console.log(`  存储: SQLite ${dbState.version} · 库 ${dbState.database}`)
+  console.log(`  存储: SQLite ${dbState.version}（${dbState.mode === 'turso' ? 'Turso 云库' : '本地文件'}）· 库 ${dbState.database}`)
 })

@@ -1,24 +1,45 @@
 /* ============================================================
    邮件发送：验证码 / 重置链接一律由服务端生成、服务端发送。
-   - 配置 SMTP_HOST 后走真实 SMTP（nodemailer）
-   - 未配置时为本地开发模式：只打印到服务端控制台，不下发给客户端
-   - AUTH_DEV_EXPOSE_CODES=1 时额外把码回给前端（仅本地演示，生产必须关闭）
+   投递通道（按优先级自动选择）：
+   1) HTTPS 邮件 API（Brevo）：配置 BREVO_API_KEY + MAIL_FROM 即启用。
+      Render 免费实例封禁 SMTP 端口，云端部署走这条；只走 443 HTTPS。
+   2) 传统 SMTP（nodemailer）：本地或允许 SMTP 的服务器使用。
+   3) 开发模式：都没配置时只打印到服务端控制台，不下发给客户端。
+   注意：AUTH_DEV_EXPOSE_CODES=1 时额外把码回给前端（仅本地演示，生产必须关闭）
    ============================================================ */
 import nodemailer from 'nodemailer'
 
 const DEV_EXPOSE = process.env.AUTH_DEV_EXPOSE_CODES === '1'
 const APP_NAME = 'OBJECT. 个人档案馆'
-const FROM = process.env.SMTP_FROM || process.env.SMTP_USER || 'OBJECT. <no-reply@object.local>'
 const PUBLIC_URL = process.env.PUBLIC_URL || 'http://127.0.0.1:5173'
+const MAIL_PROVIDER = String(process.env.MAIL_API_PROVIDER || 'brevo').trim().toLowerCase()
+const BREVO_API_KEY = String(process.env.BREVO_API_KEY || '').trim()
 
-// 只有主机 + 账号 + 授权码齐全才走真 SMTP；配了一半就回退开发模式，避免「以为在发信其实没发」
+/** 解析 "昵称 <邮箱>" 或纯邮箱 */
+function parseSender(raw, fallbackEmail = '') {
+  const s = String(raw || '').trim()
+  const m = s.match(/^(.*?)<([^>]+)>\s*$/)
+  if (m) return { name: m[1].trim().replace(/^"|"$/g, '') || 'OBJECT.', email: m[2].trim() }
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)) return { name: 'OBJECT.', email: s }
+  return { name: 'OBJECT.', email: String(fallbackEmail || '').trim() }
+}
+
+const SENDER = parseSender(process.env.MAIL_FROM || process.env.SMTP_FROM, process.env.SMTP_USER || '')
+const FROM = process.env.MAIL_FROM || process.env.SMTP_FROM || process.env.SMTP_USER || 'OBJECT. <no-reply@object.local>'
+
+// HTTPS 邮件 API 就绪条件：提供商为 brevo + API Key + 有效的发件人邮箱
+const HTTP_READY = Boolean(MAIL_PROVIDER === 'brevo' && BREVO_API_KEY && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(SENDER.email))
+// SMTP 就绪条件：主机 + 账号 + 授权码齐全，缺任意一项都不启用，避免「以为在发信其实没发」
 const SMTP_READY = Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASSWORD)
-if (process.env.SMTP_HOST && !SMTP_READY) {
+
+if (BREVO_API_KEY && !HTTP_READY) {
+  console.warn('[mail] BREVO_API_KEY 已配置，但 MAIL_FROM（发件人邮箱）缺失或无效 → 未启用 HTTPS 邮件 API')
+} else if (MAIL_PROVIDER === 'brevo' && !BREVO_API_KEY && process.env.SMTP_HOST && !SMTP_READY) {
   console.warn('[mail] SMTP_HOST 已配置，但缺少 SMTP_USER / SMTP_PASSWORD → 回退开发模式（只打印到控制台，不发邮件）')
 }
 
 let transporter = null
-if (SMTP_READY) {
+if (!HTTP_READY && SMTP_READY) {
   transporter = nodemailer.createTransport({
     host: process.env.SMTP_HOST,
     port: Number(process.env.SMTP_PORT) || 587,
@@ -27,8 +48,48 @@ if (SMTP_READY) {
   })
 }
 
+/** 当前真实投递方式：'http'（Brevo API）| 'smtp' | 'dev-console' */
+const MODE = HTTP_READY ? 'http' : (transporter ? 'smtp' : 'dev-console')
+
+async function sendViaBrevo(to, subject, text) {
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), 12000)
+  try {
+    const resp = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      signal: ctrl.signal,
+      headers: {
+        'api-key': BREVO_API_KEY,
+        'content-type': 'application/json',
+        accept: 'application/json'
+      },
+      body: JSON.stringify({
+        sender: { name: SENDER.name, email: SENDER.email },
+        to: [{ email: to }],
+        subject,
+        textContent: text
+      })
+    })
+    if (!resp.ok) {
+      const detail = await resp.text().catch(() => '')
+      console.error(`[mail:http] 发送失败 → ${to}: HTTP ${resp.status} ${detail.slice(0, 300)}`)
+      return { channel: 'http-failed', error: `HTTP ${resp.status}` }
+    }
+    return { channel: 'http' }
+  } catch (e) {
+    console.error(`[mail:http] 发送失败 → ${to}: ${e?.message || e}`)
+    return { channel: 'http-failed', error: String(e?.message || e) }
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** 发送纯文本邮件；失败不让注册/找回流程 500，返回失败通道由上层给提示 */
 async function deliver(to, subject, text) {
-  if (transporter) {
+  if (MODE === 'http') {
+    return sendViaBrevo(to, subject, text)
+  }
+  if (MODE === 'smtp') {
     try {
       await transporter.sendMail({ from: FROM, to, subject, text })
       return { channel: 'smtp' }
@@ -62,8 +123,14 @@ export async function sendResetLink(email, token, expiresIn) {
 
 export const isDevExpose = () => DEV_EXPOSE
 
-/** 当前投递通道：'smtp' = 真发邮件；'dev-console' = 未配置 SMTP，只打印到服务端控制台 */
-export const mailChannel = () => (transporter ? 'smtp' : 'dev-console')
+/** 当前投递通道：'http' = HTTPS 邮件 API（Brevo）；'smtp' = SMTP；'dev-console' = 只打印到服务端控制台 */
+export const mailChannel = () => MODE
 
-/** 提示语按通道区分：只有真的走了 SMTP 才说「已发送到邮箱」 */
-export const deliveredMessage = (smtpText, devText) => (mailChannel() === 'smtp' ? smtpText : devText)
+/** 是否真实发信（http 或 smtp） */
+export const isRealMail = () => MODE === 'http' || MODE === 'smtp'
+
+/** 提示语按通道区分：只有真实发信才说「已发送到邮箱」 */
+export const deliveredMessage = (realText, devText) => (isRealMail() ? realText : devText)
+
+/** 自检脚本使用：直接走当前通道发一封测试邮件 */
+export const sendMail = deliver

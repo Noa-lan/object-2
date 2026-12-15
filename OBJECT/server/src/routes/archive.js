@@ -1,6 +1,6 @@
 /* ============================================================
    /api/archive/* —— 用户私人档案内容
-   身份一律取自服务端会话（req.user.id），数据按用户分文件存储，
+   身份一律取自服务端会话（req.user.id），数据按用户隔离存储，
    请求里带的 userId / user_id 一律忽略，无法读写他人内容。
 
    两类接口：
@@ -40,17 +40,16 @@ function stripIdentity(v) {
 const asArray = (v) => Array.isArray(v) ? v : []
 
 /* ---------------- 整份同步 ---------------- */
-r.get('/', ah((req, res) => {
-  const d = readArchive(req.user.id)
+r.get('/', ah(async (req, res) => {
+  const d = await readArchive(req.user.id)
   res.json({
     objects: d.objects, collections: d.collections, exhibitions: d.exhibitions,
     memories: d.memories, tags: d.tags, activity: d.activity
   })
 }))
 
-r.put('/', limit('archive-sync', 240, 60000), ah((req, res) => {
+r.put('/', limit('archive-sync', 240, 60000), ah(async (req, res) => {
   const b = req.body || {}
-  const d = readArchive(req.user.id)
   const payload = {
     objects: asArray(stripIdentity(b.objects)),
     collections: asArray(stripIdentity(b.collections)),
@@ -59,29 +58,29 @@ r.put('/', limit('archive-sync', 240, 60000), ah((req, res) => {
     tags: asArray(stripIdentity(b.tags)).filter(x => typeof x === 'string'),
     activity: asArray(stripIdentity(b.activity))
   }
-  // 上限保护：防止异常数据把文件撑爆
+  // 上限保护：防止异常数据把档案撑爆
   const cap = 5000
   for (const k of Object.keys(payload)) payload[k] = payload[k].slice(0, cap)
-  mutateArchive(req.user.id, (store) => { Object.assign(store, payload) })
+  await mutateArchive(req.user.id, (store) => { Object.assign(store, payload) })
   res.json({ ok: true, saved: true })
 }))
 
 /* ---------------- 资源化 CRUD ---------------- */
 function listSort(items, resource, sort, order) {
   const dir = order === 'asc' ? 1 : -1
-  const key = sort || (resource === 'objects' ? 'createdAt' : 'createdAt')
-  const get = (x) => (x?.[key] ?? '')
+  const key = sort || 'createdAt'
+  const getv = (x) => (x?.[key] ?? '')
   return [...items].sort((a, b) => {
-    const av = get(a), bv = get(b)
+    const av = getv(a), bv = getv(b)
     if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * dir
     return String(av).localeCompare(String(bv)) * dir
   })
 }
 
-r.get('/:resource', ah((req, res) => {
+r.get('/:resource', ah(async (req, res) => {
   const { resource } = req.params
   if (!RESOURCES.includes(resource)) return res.status(404).json({ error: '资源不存在' })
-  let items = readArchive(req.user.id)[resource] || []
+  let items = (await readArchive(req.user.id))[resource] || []
   const q = String(req.query.q || '').trim().toLowerCase()
   if (q) {
     items = items.filter(x => JSON.stringify(x).toLowerCase().includes(q))
@@ -98,15 +97,15 @@ r.get('/:resource', ah((req, res) => {
   res.json({ items: items.slice(start, start + limitN), total, page, limit: limitN })
 }))
 
-r.get('/:resource/:id', ah((req, res) => {
+r.get('/:resource/:id', ah(async (req, res) => {
   const { resource, id } = req.params
   if (!RESOURCES.includes(resource)) return res.status(404).json({ error: '资源不存在' })
-  const hit = (readArchive(req.user.id)[resource] || []).find(x => String(x.id) === String(id))
+  const hit = ((await readArchive(req.user.id))[resource] || []).find(x => String(x.id) === String(id))
   if (!hit) return res.status(404).json({ error: '记录不存在' })
   res.json({ item: hit })
 }))
 
-r.post('/:resource', limit('archive-create', 120, 60000), ah((req, res) => {
+r.post('/:resource', limit('archive-create', 120, 60000), ah(async (req, res) => {
   const { resource } = req.params
   if (!RESOURCES.includes(resource)) return res.status(404).json({ error: '资源不存在' })
   const raw = stripIdentity(req.body || {})
@@ -114,7 +113,7 @@ r.post('/:resource', limit('archive-create', 120, 60000), ah((req, res) => {
     ? (typeof raw === 'string' ? raw : String(raw.name || '').trim())
     : { id: raw.id || uid(resource.slice(0, 3)), createdAt: raw.createdAt || today(), ...raw }
   if (resource === 'tags' && !item) return res.status(400).json({ error: '标签名不能为空' })
-  mutateArchive(req.user.id, (store) => {
+  await mutateArchive(req.user.id, (store) => {
     if (!Array.isArray(store[resource])) store[resource] = []
     const exists = store[resource].some(x => (typeof x === 'string' ? x : x.id) === (typeof item === 'string' ? item : item.id))
     if (!exists) store[resource].unshift(item)
@@ -122,11 +121,11 @@ r.post('/:resource', limit('archive-create', 120, 60000), ah((req, res) => {
   res.status(201).json({ ok: true, item })
 }))
 
-r.patch('/:resource/:id', ah((req, res) => {
+r.patch('/:resource/:id', ah(async (req, res) => {
   const { resource, id } = req.params
   if (!RESOURCES.includes(resource)) return res.status(404).json({ error: '资源不存在' })
   const patch = stripIdentity(req.body || {})
-  const updated = mutateArchive(req.user.id, (store) => {
+  const updated = await mutateArchive(req.user.id, (store) => {
     if (!Array.isArray(store[resource])) return null
     const idx = store[resource].findIndex(x => String(x.id) === String(id))
     if (idx < 0) return null
@@ -137,10 +136,10 @@ r.patch('/:resource/:id', ah((req, res) => {
   res.json({ ok: true, item: updated })
 }))
 
-r.delete('/:resource/:id', ah((req, res) => {
+r.delete('/:resource/:id', ah(async (req, res) => {
   const { resource, id } = req.params
   if (!RESOURCES.includes(resource)) return res.status(404).json({ error: '资源不存在' })
-  const removed = mutateArchive(req.user.id, (store) => {
+  const removed = await mutateArchive(req.user.id, (store) => {
     if (!Array.isArray(store[resource])) return false
     const before = store[resource].length
     store[resource] = store[resource].filter(x => String(x.id) !== String(id))

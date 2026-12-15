@@ -72,15 +72,18 @@ function handleErr(e) {
   if (e?.code === 'EMAIL_UNVERIFIED' && mode.value === 'login') {
     mode.value = 'verify'
     error.value = ''
-    notice.value = auth.config?.mailChannel === 'smtp'
+    notice.value = realMailChannel(auth.config?.mailChannel)
       ? '这个邮箱还没验证，已为你重新发送验证码。'
       : '这个邮箱还没验证，验证码显示在下方（未配置邮件服务）。'
     resend()
   }
 }
 
-/** 只有服务端真的走了 SMTP 才说「已发送到邮箱」 */
-const viaSmtp = (d) => (d?.channel || auth.config?.mailChannel) === 'smtp'
+/** 真实发信通道：SMTP 或 HTTPS 邮件 API（Brevo）；都不是则只回传开发模式验证码 */
+const realMailChannel = (c) => c === 'smtp' || c === 'http'
+const failedMailChannel = (c) => c === 'smtp-failed' || c === 'http-failed'
+/** 只有服务端真的把邮件发出去了才说「已发送到邮箱」 */
+const viaSmtp = (d) => realMailChannel(d?.channel || auth.config?.mailChannel)
 
 async function submit() {
   if (busy.value) return
@@ -97,7 +100,7 @@ async function submit() {
       })
       mode.value = 'verify'
       const mins = Math.round((d.expiresIn || 600) / 60)
-      if (d.channel === 'smtp-failed') {
+      if (failedMailChannel(d.channel)) {
         error.value = d.message || '邮件发送失败，请检查邮件服务配置后重试'
       } else if (viaSmtp(d)) {
         notice.value = `${d.message || '验证码已发送'}，${mins} 分钟内有效。`
@@ -130,7 +133,7 @@ async function resend() {
   clearMsg(); busy.value = true
   try {
     const d = await auth.sendCode(email.value.trim(), 'verify')
-    if (d.channel === 'smtp-failed') error.value = d.message || '邮件发送失败，请检查邮件服务配置后重试'
+    if (failedMailChannel(d.channel)) error.value = d.message || '邮件发送失败，请检查邮件服务配置后重试'
     else notice.value = viaSmtp(d) ? (d.message || '验证码已发送') : `${d.message || '未配置邮件服务'}，请用下方显示的验证码。`
     devCode.value = d.devCode || ''
     startCooldown(d.retryAfter || 60)
@@ -198,7 +201,7 @@ async function resend() {
     <div v-if="error" class="ap-msg err">{{ error }}</div>
     <div v-else-if="notice" class="ap-msg ok">{{ notice }}</div>
     <div v-if="devCode && auth.config?.devExposeCodes" class="ap-dev">
-      {{ auth.config?.mailChannel === 'smtp' ? '开发模式验证码' : '未配置邮件服务 · 验证码' }}：<b>{{ devCode }}</b>
+      {{ realMailChannel(auth.config?.mailChannel) ? '开发模式验证码' : '未配置邮件服务 · 验证码' }}：<b>{{ devCode }}</b>
       <button type="button" @click="code = devCode">填入</button>
     </div>
 
