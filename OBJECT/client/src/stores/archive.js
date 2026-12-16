@@ -10,6 +10,26 @@ const today = () => new Date().toISOString().slice(0, 10)
 
 const emptyCollections = () => ({ objects: [], collections: [], exhibitions: [], memories: [], tags: [], activity: [] })
 
+/* 整份档案同步到服务端。若首屏还没拉到服务端数据、或 PUT 暂时失败，
+   把快照按用户暂存本地，等加载成功后按 id 合并回传，避免"以为存好了、换设备却没有"。 */
+const PENDING_PREFIX = 'object.archive.pending.'
+const payloadOf = (s) => ({
+  objects: s.objects, collections: s.collections, exhibitions: s.exhibitions,
+  memories: s.memories, tags: s.tags, activity: s.activity
+})
+function savePending(uid, payload) {
+  try { localStorage.setItem(PENDING_PREFIX + uid, JSON.stringify(payload)) } catch (e) {}
+}
+function takePending(uid) {
+  try {
+    const raw = localStorage.getItem(PENDING_PREFIX + uid)
+    if (!raw) return null
+    localStorage.removeItem(PENDING_PREFIX + uid)
+    return JSON.parse(raw)
+  } catch (e) { return null }
+}
+let unloadBound = false
+
 /** 由服务端账号资料派生档案主人展示对象（页面只读它的这些字段） */
 function userFromAccount(account) {
   if (!account) {
@@ -53,7 +73,9 @@ export const useArchiveStore = defineStore('archive', {
       isPrototype: false,
       _loadedFor: null,     // 已加载数据的用户 id，换账号自动重拉
       _syncTimer: null,
-      _syncing: false
+      _syncing: false,
+      _dirty: false,
+      _retry: 0
     }
   },
 
@@ -86,7 +108,7 @@ export const useArchiveStore = defineStore('archive', {
 
   actions: {
     /** 登录后拉取当前用户档案；未登录则清空内存态，杜绝上一账号数据残留 */
-    async loadFromServer(force = false) {
+    async loadFromServer(force = false, attempt = 0) {
       const auth = useAuthStore()
       const uidCur = auth.user?.id || null
       if (!uidCur) {
@@ -107,11 +129,23 @@ export const useArchiveStore = defineStore('archive', {
         this.tags = Array.isArray(data.tags) ? data.tags : []
         this.activity = Array.isArray(data.activity) ? data.activity : []
         this._loadedFor = uidCur
+        await this._mergePending(uidCur)
       } catch (e) {
-        // 拉取失败也要清空，避免展示别人的数据
+        // 拉取失败也要清空，避免展示别人的数据；本地暂存的内容会在下次成功加载时合并
         this.clearLocal()
+        if (attempt < 2) {
+          await new Promise(r => setTimeout(r, 1200))
+          return this.loadFromServer(force, attempt + 1)
+        }
+        this.toast('档案加载失败，请检查网络后刷新', 'error')
       }
       this.user = userFromAccount(auth.user)
+      if (!unloadBound && typeof window !== 'undefined') {
+        unloadBound = true
+        window.addEventListener('pagehide', () => {
+          if (this._dirty) savePending(useAuthStore().user?.id || 'anon', payloadOf(this))
+        })
+      }
     },
 
     /** 退出或换账号时清空内存态（主题是 UI 偏好，保留） */
@@ -129,23 +163,61 @@ export const useArchiveStore = defineStore('archive', {
 
     /** 整份回写服务端：防抖合并，保持 action 的同步调用方式不变 */
     snapshot() {
+      this._dirty = true
       if (this._syncTimer) clearTimeout(this._syncTimer)
       this._syncTimer = setTimeout(() => this._flush(), 150)
     },
+    /** 关页 / 切后台前尽力立即回写一次 */
+    async flushNow() {
+      if (this._syncTimer) { clearTimeout(this._syncTimer); this._syncTimer = null }
+      await this._flush()
+    },
     async _flush() {
-      if (this._syncing || !this._loadedFor) return
+      const uid = useAuthStore().user?.id || null
+      if (!uid) return
+      const payload = payloadOf(this)
+      // 服务端档案还没加载到位：先暂存，避免用空档案覆盖掉另一台设备存的内容
+      if (!this._loadedFor) { savePending(uid, payload); return }
+      if (this._syncing) { this._dirty = true; return }
       this._syncing = true
       try {
-        await archiveApi.save({
-          objects: this.objects, collections: this.collections, exhibitions: this.exhibitions,
-          memories: this.memories, tags: this.tags, activity: this.activity
-        })
+        await archiveApi.save(payload)
+        this._dirty = false
+        this._retry = 0
       } catch (e) {
-        // 持久化失败提示用户，避免以为已经存住
-        this.toast('保存失败，请检查网络后重试', 'error')
+        // 失败绝不静默：本地留底 + 明确提示 + 退避重试
+        savePending(uid, payload)
+        this._dirty = true
+        this.toast(`保存失败：${e?.message || '网络异常'}，已暂存，稍后自动重试`, 'error')
+        if (this._retry < 5) {
+          const delay = Math.min(15000, 1000 * (2 ** this._retry))
+          this._retry++
+          if (this._syncTimer) clearTimeout(this._syncTimer)
+          this._syncTimer = setTimeout(() => this._flush(), delay)
+        }
       } finally {
         this._syncing = false
+        // 上传期间又发生了改动，补一次同步
+        if (this._dirty && !this._syncTimer) this.snapshot()
       }
+    },
+    /** 服务端档案加载成功后，把本地暂存的改动按 id 并集补回去 */
+    async _mergePending(uid) {
+      const pending = takePending(uid)
+      if (!pending) return
+      let changed = false
+      for (const key of ['objects', 'collections', 'exhibitions', 'memories', 'activity']) {
+        const local = Array.isArray(pending[key]) ? pending[key] : []
+        const remote = Array.isArray(this[key]) ? this[key] : []
+        const ids = new Set(remote.map(x => String(x?.id)))
+        const extra = local.filter(x => x?.id && !ids.has(String(x.id)))
+        if (extra.length) { this[key] = [...remote, ...extra]; changed = true }
+      }
+      if (Array.isArray(pending.tags)) {
+        for (const t of pending.tags) if (typeof t === 'string' && !this.tags.includes(t)) { this.tags.push(t); changed = true }
+      }
+      if (changed) { this._dirty = true; await this._flush() }
+      else this._dirty = false
     },
 
     logActivity(kind, text, detail, extra = {}) {

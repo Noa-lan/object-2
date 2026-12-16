@@ -14,7 +14,7 @@ const minePending = computed(() => store.posts.filter(p => p.userId === 'me' && 
         <span class="slash">/</span>
         <button :class="{ on: store.sort === 'popular' }" @click="store.setSort('popular')">热门</button>
       </div>
-      <span class="feed-count">共 {{ store.sortedPosts.length }} 句</span>
+      <span class="feed-count">共 {{ store.total }} 句</span>
     </div>
 
     <p v-if="minePending" class="feed-pending">你有 {{ minePending }} 句正在待审核，没有出现在公开列表里。</p>
@@ -26,7 +26,7 @@ const minePending = computed(() => store.posts.filter(p => p.userId === 'me' && 
 
     <div v-if="store.hasMore" class="feed-more">
       <button @click="store.loadMore()">再往下看一些 <span>↓</span></button>
-      <small>第 {{ store.page }} / {{ Math.ceil(store.sortedPosts.length / store.pageSize) }} 页</small>
+      <small>第 {{ store.page }} / {{ Math.ceil(store.total / store.pageSize) }} 页</small>
     </div>
     <p v-else-if="store.pagedPosts.length" class="feed-end">— 到底了，安静地停在这里 —</p>
   </section>

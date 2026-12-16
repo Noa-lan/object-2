@@ -10,8 +10,8 @@ const note = ref('')
 const err = ref('')
 watch(active, () => { reason.value = REASONS[0]; note.value = ''; err.value = '' })
 
-function submit() {
-  const res = store.report({
+async function submit() {
+  const res = await store.report({
     targetType: active.value.targetType,
     targetId: active.value.targetId,
     reason: reason.value + (note.value.trim() ? ` · ${note.value.trim()}` : '')

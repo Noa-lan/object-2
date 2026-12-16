@@ -8,9 +8,9 @@ const router = useRouter()
 const goAuthor = () => router.push(props.comment.userId === 'me' ? '/app/profile' : { name: 'member', params: { id: props.comment.userId } })
 const props = defineProps({ comment: { type: Object, required: true }, isReply: { type: Boolean, default: false } })
 const emit = defineEmits(['reply'])
-const mine = computed(() => props.comment.userId === 'me')
-const liked = computed(() => (props.comment.likedBy || []).includes('me'))
-const likes = computed(() => (props.comment.likedBy || []).length)
+const mine = computed(() => props.comment.userId === 'me' || props.comment.isOwner === true)
+const liked = computed(() => !!props.comment.liked || (props.comment.likedBy || []).includes('me'))
+const likes = computed(() => Number(props.comment.likeCount) || (props.comment.likedBy || []).length)
 </script>
 
 <template>

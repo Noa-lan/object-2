@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   ShieldCheck, Check, EyeOff, Trash2, Flag, Users, MessageSquare,
@@ -39,6 +39,7 @@ const testResult = computed(() => {
   return screenContent(testText.value)
 })
 const fmt = (iso) => fmtTime(iso) || '—'
+onMounted(() => { if (social.isAdmin) community.loadAdmin() })
 </script>
 
 <template>

@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
 import { useCommunity } from '@/composables/useCommunity'
 import LetterRain from '@/components/community/LetterRain.vue'
 import QuietRoomHeader from '@/components/community/QuietRoomHeader.vue'
@@ -11,6 +11,7 @@ import PeopleStrip from '@/components/community/PeopleStrip.vue'
 
 const { store } = useCommunity()
 const composer = ref(null)
+onMounted(() => { store.load() })
 </script>
 
 <template>

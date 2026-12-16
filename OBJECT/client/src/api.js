@@ -66,8 +66,30 @@ export const socialApi = {
   sendMessage: (id, content) => api(`/social/messages/${encodeURIComponent(id)}`, { method: 'POST', body: { content } })
 }
 
+/* 留白 / THE QUIET ROOM：公开内容走服务端，任何人跨设备看到的是同一份数据 */
+export const communityApi = {
+  posts: (params = {}) => {
+    const q = new URLSearchParams(params).toString()
+    return api(`/community/posts${q ? '?' + q : ''}`)
+  },
+  createPost: (payload) => api('/community/posts', { method: 'POST', body: payload }),
+  updatePost: (id, payload) => api(`/community/posts/${encodeURIComponent(id)}`, { method: 'PATCH', body: payload }),
+  deletePost: (id) => api(`/community/posts/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  comments: (postId) => api(`/community/posts/${encodeURIComponent(postId)}/comments?limit=50`),
+  createComment: (postId, payload) => api(`/community/posts/${encodeURIComponent(postId)}/comments`, { method: 'POST', body: payload }),
+  deleteComment: (id) => api(`/community/comments/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  like: (targetType, id, on) => api(`/community/${targetType === 'post' ? 'posts' : 'comments'}/${encodeURIComponent(id)}/like`, { method: on ? 'POST' : 'DELETE' }),
+  report: (payload) => api('/community/reports', { method: 'POST', body: payload }),
+  stats: () => api('/community/stats')
+}
+
 export const adminApi = {
   overview: () => api('/admin/overview'),
   members: () => api('/admin/members'),
-  setMemberFlag: (id, patch) => api(`/admin/members/${encodeURIComponent(id)}`, { method: 'PATCH', body: patch })
+  setMemberFlag: (id, patch) => api(`/admin/members/${encodeURIComponent(id)}`, { method: 'PATCH', body: patch }),
+  content: () => api('/admin/content'),
+  reports: () => api('/admin/reports'),
+  setContentStatus: (type, id, status) => api(`/admin/content/${type}/${encodeURIComponent(id)}`, { method: 'PATCH', body: { status } }),
+  removeContent: (type, id) => api(`/admin/content/${type}/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  setReportStatus: (id, status) => api(`/admin/reports/${encodeURIComponent(id)}`, { method: 'PATCH', body: { status } })
 }

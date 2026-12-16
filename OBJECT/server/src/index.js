@@ -26,7 +26,7 @@ const app = express()
 const PORT = Number(process.env.PORT) || 3001
 
 app.use(cors({ origin: (process.env.CORS_ORIGIN || 'http://127.0.0.1:5173').split(','), credentials: true }))
-app.use(express.json({ limit: '64kb' }))
+app.use(express.json({ limit: '4mb' }))
 // 写请求的同源校验：配合 HttpOnly + SameSite=Lax 的会话 cookie 防 CSRF
 app.use('/api', (req, res, next) => (req.method === 'GET' || req.method === 'HEAD' ? next() : requireSameOrigin(req, res, next)))
 

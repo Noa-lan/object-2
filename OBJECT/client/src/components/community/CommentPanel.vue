@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, nextTick } from 'vue'
+import { ref, computed, nextTick, onMounted } from 'vue'
 import { X } from 'lucide-vue-next'
 import { useCommunity } from '@/composables/useCommunity'
 import CommentItem from './CommentItem.vue'
@@ -13,13 +13,14 @@ const el = ref(null)
 const list = computed(() => store.commentsFor(props.postId))
 const top = computed(() => list.value.filter(c => !c.parentId))
 const repliesOf = (id) => list.value.filter(c => c.parentId === id)
+onMounted(() => { store.loadComments(props.postId) })
 
 function onReply(c) {
   replyTo.value = c
   nextTick(() => el.value?.focus())
 }
-function submit() {
-  const res = store.addComment({
+async function submit() {
+  const res = await store.addComment({
     postId: props.postId,
     parentId: replyTo.value?.id || null,
     content: text.value

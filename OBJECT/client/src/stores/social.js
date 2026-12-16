@@ -293,31 +293,34 @@ export const useSocialStore = defineStore('social', {
     },
 
     async loadAll() {
-      await Promise.allSettled([this.loadMembers(), this.loadThreads(false)])
+      const jobs = [this.loadMembers(), this.loadThreads(false)]
+      // 管理员的待审核数来自服务端全站内容，侧栏徽标与控制台共用
+      if (this.isAdmin) jobs.push(useCommunityStore().loadAdmin())
+      await Promise.allSettled(jobs)
     },
 
     /* ---------- 管理员：内容审核 / 举报 / 成员处置 ---------- */
-    approveContent(targetType, id) {
+    async approveContent(targetType, id) {
       const c = useCommunityStore()
-      const ok = c.moderate(targetType, id, 'published')
+      const ok = await c.moderate(targetType, id, 'published')
       if (ok) { this.log('通过内容', targetType, id); this.toast('内容已公开') }
       return ok
     },
-    hideContent(targetType, id, reason = '管理员判定不宜公开') {
+    async hideContent(targetType, id, reason = '管理员判定不宜公开') {
       const c = useCommunityStore()
-      const ok = c.moderate(targetType, id, 'hidden', reason)
+      const ok = await c.moderate(targetType, id, 'hidden', reason)
       if (ok) { this.log('隐藏内容', targetType, id, reason); this.toast('内容已隐藏') }
       return ok
     },
-    removeContent(targetType, id, reason = '管理员移除') {
+    async removeContent(targetType, id, reason = '管理员移除') {
       const c = useCommunityStore()
-      const ok = c.moderate(targetType, id, 'removed', reason)
+      const ok = await c.moderate(targetType, id, 'removed', reason)
       if (ok) { this.log('移除内容', targetType, id, reason); this.toast('内容已移除') }
       return ok
     },
-    resolveReport(id, status) {
+    async resolveReport(id, status) {
       const c = useCommunityStore()
-      const ok = c.setReportStatus(id, status)
+      const ok = await c.setReportStatus(id, status)
       if (ok) { this.log(status === 'reviewed' ? '处理举报' : '忽略举报', 'report', id); this.toast(status === 'reviewed' ? '举报已处理' : '举报已忽略') }
       return ok
     },

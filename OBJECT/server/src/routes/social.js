@@ -106,7 +106,7 @@ adminRouter.get('/reports', ah(async (req, res) => {
   res.json({ items: await s.reportItems(req.query.status || null) })
 }))
 adminRouter.patch('/reports/:id', ah(async (req, res) => {
-  const status = ['reviewed', 'dismissed'].includes(req.body?.status) ? req.body.status : null
+  const status = ['pending', 'reviewed', 'dismissed'].includes(req.body?.status) ? req.body.status : null
   if (!status) return res.status(400).json({ error: '状态无效' })
   res.json({ ok: await s.setReportStatus(req.user.id, req.params.id, status) })
 }))

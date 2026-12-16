@@ -12,14 +12,31 @@ const covers = [
 ].map(n => `/images/${n}.jpg`)
 
 const fileInput = ref(null)
+/* 上传的封面要随档案 PUT 到服务端才能跨设备可见：先压到长边 1400px 的 JPEG，
+   一般 100~300KB，避开云函数请求体上限，也避免把 5MB 的 base64 塞进数据库。 */
 function onFile(e) {
   const file = e.target.files?.[0]
   if (!file) return
   if (!file.type.startsWith('image/')) return
   if (file.size > 5 * 1024 * 1024) return
-  const reader = new FileReader()
-  reader.onload = () => emit('update:modelValue', String(reader.result))
-  reader.readAsDataURL(file)
+  const url = URL.createObjectURL(file)
+  const img = new Image()
+  img.onload = () => {
+    URL.revokeObjectURL(url)
+    const max = 1400
+    const scale = Math.min(1, max / Math.max(img.width, img.height))
+    const w = Math.max(1, Math.round(img.width * scale))
+    const h = Math.max(1, Math.round(img.height * scale))
+    const cv = document.createElement('canvas')
+    cv.width = w; cv.height = h
+    const ctx = cv.getContext('2d')
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, w, h)
+    ctx.drawImage(img, 0, 0, w, h)
+    emit('update:modelValue', cv.toDataURL('image/jpeg', 0.82))
+  }
+  img.onerror = () => { URL.revokeObjectURL(url) }
+  img.src = url
 }
 </script>
 

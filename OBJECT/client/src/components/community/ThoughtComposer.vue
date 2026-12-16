@@ -18,9 +18,9 @@ function resize() {
   t.style.height = 'auto'
   t.style.height = Math.min(t.scrollHeight, 260) + 'px'
 }
-function publish() {
+async function publish() {
   if (!canSend.value) return
-  const res = store.createPost({ content: text.value, topic: topic.value })
+  const res = await store.createPost({ content: text.value, topic: topic.value })
   if (!res.ok) { notice.value = res.reason || '再检查一下。'; return }
   notice.value = res.screened ? res.reason : ''
   text.value = ''; topic.value = ''

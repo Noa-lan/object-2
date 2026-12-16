@@ -14,13 +14,13 @@ const goAuthor = () => router.push(props.post.userId === 'me' ? '/app/profile' :
 const editing = ref(false)
 const editText = ref('')
 const commentsOpen = ref(false)
-const mine = computed(() => props.post.userId === 'me')
-const liked = computed(() => (props.post.likedBy || []).includes('me'))
-const likes = computed(() => (props.post.likedBy || []).length)
+const mine = computed(() => props.post.userId === 'me' || props.post.isOwner === true)
+const liked = computed(() => !!props.post.liked || (props.post.likedBy || []).includes('me'))
+const likes = computed(() => Number(props.post.likeCount) || (props.post.likedBy || []).length)
 
 function startEdit() { editText.value = props.post.content; editing.value = true }
-function saveEdit() {
-  const res = store.updatePost(props.post.id, editText.value)
+async function saveEdit() {
+  const res = await store.updatePost(props.post.id, editText.value)
   if (res.ok) editing.value = false
 }
 function askDelete() {

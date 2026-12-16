@@ -24,7 +24,7 @@ const publicPost = async (p, uid) => {
     s.isLiked(uid, 'post', p.id)
   ])
   return {
-    id: p.id, displayName: p.displayName, avatar: p.avatar || '',
+    id: p.id, userId: Number(p.userId), displayName: p.displayName, avatar: p.avatar || '',
     content: p.content, topic: p.topic, status: p.status,
     createdAt: p.createdAt, updatedAt: p.updatedAt,
     likeCount, commentCount: comments.length, liked,
@@ -37,7 +37,7 @@ const publicComment = async (c, uid) => {
     s.isLiked(uid, 'comment', c.id)
   ])
   return {
-    id: c.id, postId: c.postId, parentId: c.parentId,
+    id: c.id, postId: c.postId, parentId: c.parentId, userId: Number(c.userId),
     displayName: c.displayName, avatar: c.avatar || '',
     content: c.content, status: c.status, createdAt: c.createdAt,
     likeCount, liked,
