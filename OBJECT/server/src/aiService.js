@@ -26,7 +26,7 @@ AGENT ABILITY: You are given a short summary of the user's own archive. Use it t
 LENGTH: compact mini chat bubble, default 1-4 sentences; structured but concise if detail is requested. You accompany the user's exploration of their own archive; you do not dominate the experience.`
 
 /** 只把「当前用户自己的档案」做成极简摘要，交给模型当 agent 记忆；不含私密笔记/凭据 */
-async function archiveBrief(userId) {
+export async function archiveBrief(userId) {
   try {
     const a = (await readArchive(userId)) || {}
     const objs = Array.isArray(a.objects) ? a.objects : []
@@ -115,6 +115,34 @@ async function streamDeepSeek(system, history, onDelta) {
         if (d) onDelta(d)
       } catch (e) { /* 忽略非 JSON 心跳 */ }
     }
+  }
+}
+
+/** 非流式回复：给不支持 SSE 的 Serverless 平台兜底（Netlify Functions 等） */
+export async function generateReply(system, history) {
+  const key = process.env.DEEPSEEK_API_KEY
+  const base = process.env.DEEPSEEK_BASE_URL || 'https://api.deepseek.com'
+  const model = process.env.DEEPSEEK_MODEL || 'deepseek-chat'
+  const fallback = () => demoReply(history[history.length - 1]?.content, {})
+  if (!key) return fallback()
+  try {
+    const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }
+    if (process.env.DEEPSEEK_TRACKING_ID) headers['X-Tracking-Id'] = process.env.DEEPSEEK_TRACKING_ID
+    const res = await fetch(`${base}/chat/completions`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        model, stream: false, temperature: 1.1, max_tokens: 320,
+        messages: [{ role: 'system', content: system }, ...history]
+      })
+    })
+    if (!res.ok) throw new Error(`DeepSeek 返回 ${res.status}`)
+    const json = await res.json()
+    const text = String(json?.choices?.[0]?.message?.content || json?.choices?.[0]?.text || '').trim()
+    return text || fallback()
+  } catch (e) {
+    console.error('[ai] DeepSeek 非流式调用失败：', e?.message || e)
+    return '刚走神了一下，再说一遍？'
   }
 }
 

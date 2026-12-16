@@ -3,7 +3,7 @@
 一个「把散落在各处的收藏，整理成一间只属于自己的小美术馆」的全栈 Web 作品。
 前端 Vue 3 + Vite，后端 Node/Express，数据库 SQLite（libSQL 客户端：本地文件 / 云端 Turso 云库），个人独立完成的真实可用作品。
 
-> 部署链接：_（部署后填写，例如 https://object-2.vercel.app）_
+> 部署链接：_（部署后填写，例如 https://object-2.netlify.app）_
 > 源代码仓库：https://github.com/Noa-lan/object-2
 
 ---
@@ -60,15 +60,15 @@
 | 会话 | 服务端会话 + HttpOnly Cookie | 比前端自签 JWT 更难伪造，JS 读不到 |
 | 邮件 | HTTPS 邮件 API（Mailjet / SendGrid / Brevo，云端）+ Nodemailer SMTP（本地/可选） | 免费额度 Mailjet 200、SendGrid 100、Brevo 300 封/天；只走 443 端口，不受免费托管封 SMTP 端口影响；未配置时退回开发模式控制台验证码 |
 | 智能体 | DeepSeek `deepseek-chat`（服务端调用）+ SSE 流式 | 密钥不下发到浏览器；按页注入情境与本人档案摘要，形成能聊也能提建议的 agent；失败自动降级本地人格引擎 |
-| 部署 | Vercel Hobby + GitHub + Turso + Mailjet/Brevo/SendGrid | **$0/月、注册无需信用卡**；仓库里的 `vercel.json` + `api/index.js` 把 Vue 静态页与 Express API 一起部署，数据存 Turso，验证码走 HTTPS 邮件 API |
+| 部署 | Netlify Free + GitHub + Turso + Mailjet/Brevo/SendGrid | **$0/月、注册无需信用卡/手机号**；仓库里的 `netlify.toml` + `netlify/functions/api.mjs` 把 Vue 静态页与 Express API 一起部署，数据存 Turso，验证码走 HTTPS 邮件 API |
 
 ## 5. 运维（环境变量 / 日志 / 备份 / 回滚）
 
 - **环境变量**：所有密钥只在服务端，见 `server/.env.example`；`.env` 与数据库文件均被 `.gitignore` 排除。`DEEPSEEK_API_KEY` / `DEEPSEEK_MODEL` / `DEEPSEEK_BASE_URL` 控制智能体模型，可选的 `DEEPSEEK_TRACKING_ID` 随请求以 `X-Tracking-Id` 头发送（不参与鉴权）；未配置密钥时自动回退服务端内置回复，前端仍保留本地人格引擎兜底。`ADMIN_EMAILS` 指定管理员邮箱白名单（部署者才有权限改；只有名单里的邮箱是管理员，留空则无人可进入管理台），`SENSITIVE_WORDS` 可追加自定义敏感词。数据库：`TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`（都留空则用本地文件）；邮件：`MAIL_API_PROVIDER`（`mailjet` / `sendgrid` / `brevo`，可留空自动选）+ `MAILJET_API_KEY`/`MAILJET_API_SECRET` 或 `SENDGRID_API_KEY` 或 `BREVO_API_KEY` + `MAIL_FROM`（优先）或 `SMTP_*`。
 - **日志**：服务启动打印存储 / 邮件 / AI 状态；请求错误打 `[api]` 日志；`npm run mail:check [收件邮箱]` 自检当前邮件通道并真发一封测试信。
 - **备份**：本地模式备份 `server/data/object.db` 即可；Turso 云库可在控制台创建数据库备份/导出，或本地执行 `turso db export`；换实例只需带着同一个 `TURSO_DATABASE_URL` 即可恢复。
-- **回滚**：本地保留上一份 `object.db` 替换后重启即可；代码侧直接回退 Git 提交让 Vercel 自动重新部署；表结构变更通过 `npm run migrate`（幂等）执行。
-- **守护进程**：Vercel Serverless 由平台自动拉起实例，无需守护进程；若部署在自有服务器，用 pm2 / systemd 守护 Node 进程。
+- **回滚**：本地保留上一份 `object.db` 替换后重启即可；代码侧直接回退 Git 提交让 Netlify 自动重新部署；表结构变更通过 `npm run migrate`（幂等）执行。
+- **守护进程**：Netlify Functions 由平台自动拉起实例，无需守护进程；若部署在自有服务器，用 pm2 / systemd 守护 Node 进程。
 
 ---
 
@@ -102,18 +102,19 @@ npm run dev
 
 > 也可在注册页用任意邮箱自助注册（开发模式验证码会回传到页面，便于演示；生产环境须把 `AUTH_DEV_EXPOSE_CODES` 设为 `0` 并配置 Brevo 或 SMTP）。用 `ADMIN_EMAILS` 里的邮箱完成注册与邮箱验证后，登录即自动拥有管理员入口，无需其他操作。
 
-## 零成本上线（Vercel Hobby + Turso + Mailjet/Brevo/SendGrid，电脑关机也能用）
+## 零成本上线（Netlify Free + Turso + Mailjet/Brevo/SendGrid，电脑关机也能用）
 
-> 为什么不能只靠本机：网站服务跑在 `127.0.0.1` 时，电脑休眠/关机/断网网站就停了。把前后端放到 **Vercel Hobby**（`$0/月`、注册个人账号通常不需要信用卡），数据库放 Turso 云库、验证码走 HTTPS 邮件 API，就能让用户随时访问，且**不花一分钱**：
-> - **Vercel Hobby**：同时托管 Vue 构建产物与 Express API（仓库根目录的 `vercel.json` 已配置好构建命令、SPA 回退和 API 重写），函数最长 300 秒，足够小 o 的 SSE 流式回复；无需持久磁盘。
-> - **Turso**：与 SQLite 兼容的托管云数据库，填了 `TURSO_DATABASE_URL` 后后端自动从本地文件切到云库；Vercel 重启、重新部署都不丢注册、档案、社区和私信。
+> 为什么不能只靠本机：网站服务跑在 `127.0.0.1` 时，电脑休眠/关机/断网网站就停了。把前后端放到 **Netlify Free**（`$0/月`、GitHub/邮箱注册不需要信用卡或手机号），数据库放 Turso 云库、验证码走 HTTPS 邮件 API，就能让用户随时访问，且**不花一分钱**：
+> - **Netlify Free**：同时托管 Vue 构建产物与 Express API（仓库根目录的 `netlify.toml` 已配置好构建命令、SPA 回退和 API 重写）。免费额度为每月 300 credits（10 次生产部署 / 5 GB·h 计算 / 1 GB 流量 / 10 万次请求），教学演示足够。
+> - **Turso**：与 SQLite 兼容的托管云数据库，填了 `TURSO_DATABASE_URL` 后后端自动从本地文件切到云库；Netlify 函数重启、重新部署都不丢注册、档案、社区和私信。
 > - **HTTPS 邮件 API**：只走 443 端口，不受免费托管封 SMTP 影响，负责发注册验证码与重置密码链接；支持 **Mailjet**（免费 200 封/天）、**SendGrid**（免费 100 封/天）、**Brevo**（免费 300 封/天），任选其一即可。
+> - **小 o**：Netlify Functions 可能截断 SSE 流式输出，后端已增加 `/api/ai/chat-sync` 非流式兜底，前端自动回退，DeepSeek 仍可用。
 
 ### 第 1 步：建 Turso 云数据库（约 3 分钟）
 
 1. 打开 https://turso.tech 用 GitHub 账号登录 → 新建一个数据库（名字随意，如 `object`；区域可选离用户近的，如 `aws-ap-southeast-1` 新加坡）。
 2. 在数据库详情页复制 **Database URL**（形如 `libsql://object-xxx.turso.io`）；在 **Tokens / Create Token** 生成一个读写 Token 并复制（只显示一次）。
-3. 记下两项，稍后填到 Vercel：`TURSO_DATABASE_URL`、`TURSO_AUTH_TOKEN`。
+3. 记下两项，稍后填到 Netlify：`TURSO_DATABASE_URL`、`TURSO_AUTH_TOKEN`。
 
 ### 第 2 步：开通 HTTPS 邮件 API（Mailjet / SendGrid / Brevo，任选一家，约 5 分钟）
 
@@ -136,21 +137,20 @@ npm run dev
 3. **Settings → API Keys → Create API Key**：权限选 **Restricted**，至少勾选 **Mail Send → Full Access**，复制生成的 Key（只显示一次）。
 4. 记下：`SENDGRID_API_KEY`、`MAIL_FROM=OBJECT. <已验证的发件邮箱>`；可选自检：`cd server && SENDGRID_API_KEY=... MAIL_FROM="OBJECT. <已验证发件邮箱>" npm run mail:check 你的邮箱`。
 
-### 第 3 步：Vercel 导入仓库并部署（约 5 分钟）
+### 第 3 步：Netlify 导入仓库并部署（约 5 分钟）
 
 1. 代码已推送到 GitHub 仓库 https://github.com/Noa-lan/object-2 （`.gitignore` 已排除 `.env`、数据库与 `node_modules`）。
-2. 打开 https://vercel.com/new ，用 GitHub 账号登录 → **Import Project** → 选中 `Noa-lan/object-2`。
-3. 配置项如下（仓库根目录的 `vercel.json` 会自动带入其余设置）：
+2. 打开 https://app.netlify.com/start ，用 **GitHub 或邮箱**注册/登录 → **Add new site → Import an existing project** → 选中 `Noa-lan/object-2`。
+3. 构建设置由仓库根目录的 `netlify.toml` 自动读入：
 
-   | 项 | 填写 |
+   | 项 | 值 |
    |---|---|
-   | Root Directory | **留空**（仓库根目录；不要选 `OBJECT/client` 或 `OBJECT/server`） |
-   | Framework Preset | **Other** |
-   | Build Command | 保持 `vercel.json` 默认值即可（若不生效，手动填 `cd OBJECT/client && npm install && npm run build && cd ../server && npm install --omit=dev`） |
-   | Output Directory | 保持默认（`OBJECT/client/dist`） |
-   | Install Command | 保持默认即可 |
+   | Base directory | **留空**（仓库根目录） |
+   | Build command | `cd OBJECT/client && npm install --no-audit --no-fund && npm run build && cd ../server && npm install --omit=dev --no-audit --no-fund` |
+   | Publish directory | `OBJECT/client/dist` |
+   | Functions directory | `netlify/functions` |
 
-4. 在 **Environment Variables** 逐项添加（密钥只放 Vercel 控制台，不进仓库）：
+4. 在 **Environment variables** 逐项添加（密钥只放 Netlify 控制台，不进仓库）：
 
    ```text
    # 数据库（Turso）
@@ -169,9 +169,9 @@ npm run dev
    # SENDGRID_API_KEY=<SendGrid API Key>
    MAIL_FROM=OBJECT. <你的QQ邮箱>
 
-   # 站点（部署完成后把 xxx 换成 Vercel 分配的地址，或你的自定义域名）
-   PUBLIC_URL=https://<项目名>.vercel.app
-   CORS_ORIGIN=https://<项目名>.vercel.app
+   # 站点（部署完成后把 xxx 换成 Netlify 分配的地址，或你的自定义域名）
+   PUBLIC_URL=https://<项目名>.netlify.app
+   CORS_ORIGIN=https://<项目名>.netlify.app
    COOKIE_SECURE=1
    AUTH_DEV_EXPOSE_CODES=0
 
@@ -185,23 +185,25 @@ npm run dev
    DEEPSEEK_TRACKING_ID=<可选>
    ```
 
-   `PORT` 由 Vercel 自动注入，无需填写。建表迁移已通过本地直连 Turso 完成，**不必在 Vercel 上执行 migrate**。
+   建表迁移已通过本地直连 Turso 完成，**不必在 Netlify 上执行 migrate**。
 
-5. 点 **Deploy**。首次构建约 2–4 分钟。完成后打开 `https://<项目名>.vercel.app/api/health`，检查：`ok: true`、`storage: "sqlite"`、`storageBackend: "turso"`、`mail: "http"`、`deepseek: "configured"`。
-6. 回到首页用邮箱注册 → QQ 邮箱收 Mailjet（或 Brevo / SendGrid）发来的 6 位验证码 → 验证后自动登录；用 `ADMIN_EMAILS` 里的邮箱注册并验证后，侧栏自动出现「管理」入口。把 `https://<项目名>.vercel.app` 填到 README 顶部「部署链接」和超星在线文档即可。
+5. 点 **Deploy site**。首次构建约 2–4 分钟。完成后打开 `https://<项目名>.netlify.app/api/health`，检查：`ok: true`、`storage: "sqlite"`、`storageBackend: "turso"`、`mail: "http"`、`deepseek: "configured"`。
+6. 回到首页用邮箱注册 → QQ 邮箱收 Mailjet（或 Brevo / SendGrid）发来的 6 位验证码 → 验证后自动登录；用 `ADMIN_EMAILS` 里的邮箱注册并验证后，侧栏自动出现「管理」入口。把 `https://<项目名>.netlify.app` 填到 README 顶部「部署链接」和超星在线文档即可。
 
 ### 免费方案说明与边界
 
-- **冷启动**：Vercel Serverless 首次请求或长时间无访问后会拉起新实例，通常约 1–3 秒（比 Render Free 的 30–60 秒短得多）；答辩前可先打开一次页面预热。
+- **冷启动**：Netlify Functions 首次请求或长时间无访问后会拉起新实例，通常约 1–3 秒；答辩前可先打开一次页面预热。
 - **数据不丢**：业务数据都在 Turso 云库，函数实例重启、重新部署都不丢；AI 对话的服务端短期历史存在进程内存中，实例回收后会重置（页面里已加载的聊天显示不受影响）。
 - **邮件额度**：按配置的提供商计，Mailjet 免费 200 封/天、SendGrid 免费 100 封/天、Brevo 免费 300 封/天，对小规模注册与找回足够；验证码有 60 秒重发冷却和每邮箱/IP 限流。
-- **免费额度**：Vercel Hobby 每月 1,000,000 次函数调用、100 GB 流量、函数最长 300 秒；教学演示与小型社区足够。Turso 免费额度见其官网。
-- **之后想更稳定**：若访问量变大，可升级 Vercel Pro（$20/月）或改用国内轻量云服务器（`git pull` + `npm run build` + `pm2` 守护，数据库可继续用 Turso 或换回本地 SQLite 文件）。
-- **离线静态版**：GitHub Pages 仍只能展示根目录静态预览（`index.html` + `app.js` + `style.css`，无真实注册/社区/私信），仅供无网演示；正式可用的链接请用上面的 Vercel 地址。
+- **免费额度**：Netlify Free 每月 300 credits（生产部署 10 次 / 计算 5 GB·h / 流量 1 GB / 请求 10 万次），用完会暂停到下个周期；注意不要频繁改代码反复部署。Turso 免费额度见其官网。
+- **小 o**：Netlify Functions 可能截断 SSE；前端会自动回退到 `/api/ai/chat-sync` 非流式接口，仍能调用 DeepSeek，只是回复不是逐字出现。
+- **之后想更稳定**：若访问量变大，可升级 Netlify 付费计划或改用国内轻量云服务器（`git pull` + `npm run build` + `pm2` 守护，数据库可继续用 Turso 或换回本地 SQLite 文件）。
+- **离线静态版**：GitHub Pages 仍只能展示根目录静态预览（`index.html` + `app.js` + `style.css`，无真实注册/社区/私信），仅供无网演示；正式可用的链接请用上面的 Netlify 地址。
 
-## 其他平台说明（Render / Koyeb）
+## 其他平台说明（Vercel / Render / Koyeb）
 
-- **Render Free**：仍可作为备选，但目前创建 Web Service 时强制要求绑定银行卡（$1 临时授权会退还）；免费实例 15 分钟无访问会休眠，唤醒需约 30–60 秒，且封禁 SMTP 端口，所以仍需 Turso + HTTPS 邮件 API。若已绑卡可继续用 README 旧流程，环境变量与 Vercel 完全通用。
+- **Vercel Hobby**：原本也可用（仓库保留了 `vercel.json` 与 `api/index.js`），但近期对中国大陆注册/登录账号普遍触发**手机号短信风控**；GitHub 授权和邮箱注册都会跳到 4 位短信验证页，+86 号码经常收不到。若你没有遇到该风控，仍可按 `vercel.json` 部署，环境变量与 Netlify 通用。
+- **Render Free**：仍可作为备选，但目前创建 Web Service 时强制要求绑定银行卡（$1 临时授权会退还）；免费实例 15 分钟无访问会休眠，唤醒需约 30–60 秒，且封禁 SMTP 端口，所以仍需 Turso + HTTPS 邮件 API。
 - **Koyeb**：已被 Mistral 收购并转向 AI/GPU 业务，控制台显示 “Koyeb is joining Mistral”，**新用户不再有免费 Starter 层**，新部署需要付费计划与银行卡，因此不建议作为零成本方案。仓库根目录的 `Dockerfile` 保留，方便以后迁移到任何支持 Docker 的平台。
 
 ## 考核提交清单

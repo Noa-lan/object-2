@@ -110,43 +110,82 @@ export function useAiAssistant() {
     }
   }
 
-  async function streamFromServer(text) {
-    const res = await fetch('/api/ai/chat', {
+  /** 非流式兜底：Netlify Functions 等平台可能截断 SSE，改用一次性 JSON 回复 */
+  async function sendSync(text, userAlreadyStored) {
+    const res = await fetch('/api/ai/chat-sync', {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
       body: JSON.stringify({
         message: text,
         context: context.value,
-        conversationId: ai.activeConversationId
+        conversationId: ai.activeConversationId,
+        skipUser: !!userAlreadyStored
       })
     })
-    if (!res.ok || !res.body) throw new Error(`服务返回 ${res.status}`)
-    const reader = res.body.getReader()
-    const decoder = new TextDecoder()
-    let buf = ''
-    let spoken = false
-    while (true) {
-      const { done, value } = await reader.read()
-      if (done) break
-      buf += decoder.decode(value, { stream: true })
-      const parts = buf.split('\n\n')
-      buf = parts.pop() || ''
-      for (const part of parts) {
-        for (const line of part.split('\n')) {
-          if (!line.startsWith('data: ')) continue
-          let payload
-          try { payload = JSON.parse(line.slice(6)) } catch (e) { continue }
-          if (payload.error) throw new Error(payload.error)
-          if (payload.delta) {
-            if (!spoken) { anim.set('speaking'); spoken = true }
-            ai.appendToLastAssistant(payload.delta)
-          }
-          if (payload.done) { anim.set('idle'); return }
-        }
-      }
+    if (!res.ok) throw new Error(`服务返回 ${res.status}`)
+    const data = await res.json().catch(() => ({}))
+    const reply = String(data.reply || '')
+    if (!reply) throw new Error('空回复')
+    ai.resetLastAssistant()
+    anim.set('speaking')
+    const chars = Array.from(reply)
+    for (let i = 0; i < chars.length; i += 2) {
+      ai.appendToLastAssistant(chars.slice(i, i + 2).join(''))
+      await sleep(24)
     }
     anim.set('idle')
+  }
+
+  async function streamFromServer(text) {
+    let reachedServer = false
+    try {
+      const res = await fetch('/api/ai/chat', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        body: JSON.stringify({
+          message: text,
+          context: context.value,
+          conversationId: ai.activeConversationId
+        })
+      })
+      if (!res.ok || !res.body) throw new Error(`服务返回 ${res.status}`)
+      reachedServer = true
+      const reader = res.body.getReader()
+      const decoder = new TextDecoder()
+      let buf = ''
+      let spoken = false
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buf += decoder.decode(value, { stream: true })
+        const parts = buf.split('\n\n')
+        buf = parts.pop() || ''
+        for (const part of parts) {
+          for (const line of part.split('\n')) {
+            if (!line.startsWith('data: ')) continue
+            let payload
+            try { payload = JSON.parse(line.slice(6)) } catch (e) { continue }
+            if (payload.error) throw new Error(payload.error)
+            if (payload.delta) {
+              if (!spoken) { anim.set('speaking'); spoken = true }
+              ai.appendToLastAssistant(payload.delta)
+            }
+            if (payload.done) { anim.set('idle'); return }
+          }
+        }
+      }
+      anim.set('idle')
+      // SSE 正常结束但没有 done 包：平台可能截断了流，补一次非流式回复
+      await sendSync(text, true)
+    } catch (e) {
+      if (reachedServer) {
+        await sendSync(text, true)
+        return
+      }
+      throw e
+    }
   }
 
   async function send(text) {

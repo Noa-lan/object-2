@@ -82,6 +82,16 @@ export const useAiStore = defineStore('ai', {
       last.content += chunk
       this.persist()
     },
+    /** 流式失败后清空已拼出的半成品，改用非流式回复填充同一条气泡 */
+    resetLastAssistant() {
+      const arr = this.messages[this.activeConversationId]
+      if (!arr || !arr.length) return
+      const last = arr[arr.length - 1]
+      if (last.role !== 'assistant') return
+      last.content = ''
+      delete last.error
+      this.persist()
+    },
     setLastAssistantError(text) {
       const arr = this.messages[this.activeConversationId]
       if (!arr || !arr.length) return

@@ -1,0 +1,18 @@
+[build]
+  command = "cd OBJECT/client && npm install --no-audit --no-fund && npm run build && cd ../server && npm install --omit=dev --no-audit --no-fund"
+  publish = "OBJECT/client/dist"
+  functions = "netlify/functions"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/api"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
