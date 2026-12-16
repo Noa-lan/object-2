@@ -210,6 +210,23 @@ npm run dev
 - **之后想更稳定**：若访问量变大或不想冷启动，可把 Render 实例升为 Starter（约 $7/月）并在 Environment 保留同一组 Turso + Mailjet/Brevo 配置即可，无需改代码；或改用国内轻量云服务器（`git pull` + `npm run build` + `pm2` 守护，数据库可继续用 Turso 或换回本地 SQLite 文件）。
 - **离线静态版**：GitHub Pages 仍只能展示根目录静态预览（`index.html` + `app.js` + `style.css`，无真实注册/社区/私信），仅供无网演示；正式可用的链接请用上面的 Render 地址。
 
+## 免卡替代方案：Koyeb（同样零月费，不强制绑卡）
+
+> 若 Render 要求绑定信用卡而你不想绑，可改用 Koyeb。仓库根目录已提供 `Dockerfile` + `.dockerignore`，把前后端打进一个镜像，Koyeb 只需构建并运行它。数据库仍用 Turso、邮件仍用 Mailjet/SendGrid/Brevo，环境变量与 Render 完全一致。Koyeb 免费实例 512MB 内存 / 0.1 vCPU，**不休眠**（比 Render 冷启动体验更好），但同样没有持久磁盘——好在业务数据都在 Turso，不受影响。
+
+1. 代码已推送到 GitHub 仓库 https://github.com/Noa-lan/object-2 ，根目录含 `Dockerfile`。
+2. 打开 https://app.koyeb.com 用 GitHub 登录 → **Create App → Deploy from GitHub** → 选中本仓库 `Noa-lan/object-2`、分支 `main`。
+3. 部署方式选 **Dockerfile**（Koyeb 会自动识别根目录的 `Dockerfile`）；Root Directory 留空（仓库根）。
+4. **Port**：填 `3000`（Dockerfile 里 `EXPOSE 3000`，后端读 `PORT` 环境变量监听）。
+5. **Environment variables**：把上文的 Turso / Mailjet / DeepSeek / PUBLIC_URL / CORS_ORIGIN / COOKIE_SECURE / AUTH_DEV_EXPOSE_CODES / ADMIN_EMAILS 等逐项填进去，其中：
+   - `PORT=3000`
+   - `PUBLIC_URL` 和 `CORS_ORIGIN` 换成 Koyeb 分配的地址，形如 `https://object-2-<你的组织名>.koyeb.app`
+6. **Region** 选离你近的（如 Singapore），点 **Deploy**。首次构建镜像约 3–5 分钟。
+7. Koyeb 免费层无需绑卡；若在注册/部署时被要求验证支付方式，可能是风控策略，按页面提示完成 $1 临时授权（会退还）即可，免费层本身仍 $0/月。
+8. 部署完成后打开 `https://<你的服务>.koyeb.app/api/health`，检查 `ok: true`、`storageBackend: "turso"`、`mail: "http"`；Turso 建表已完成，无需再执行 migrate。
+
+> 两个平台的取舍：**Koyeb** 不休眠、响应快，但免费额度只有 1 个服务、512MB 内存；**Render** 免费 750 小时/月、生态成熟但有冷启动。二选一即可，环境变量通用，切换平台不用改代码。
+
 ## 考核提交清单
 
 - [ ] 项目压缩包：`序号_学号_姓名_网站项目名字.zip`（含源码 + README）

@@ -1,0 +1,13 @@
+**/node_modules
+**/dist
+**/dist-offline
+**/.git
+.git
+.env
+**/.env
+**/*.db
+**/*.db-shm
+**/*.db-wal
+*.zip
+.workbuddy
+00_先读我_项目进度与规划.md
