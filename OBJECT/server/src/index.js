@@ -3,6 +3,8 @@
    启动：npm install && cp .env.example .env && npm run dev
    前端 vite 已把 /api 代理到 3001。
    部署：单端口同时托管 API 与前端构建产物（client/dist）。
+         Cloudflare / Render / Koyeb 等长驻容器直接 node 本文件；
+         Vercel 等 Serverless 平台由根目录 api/index.js 导入本文件的 app，不监听端口。
    ============================================================ */
 import 'dotenv/config'
 import express from 'express'
@@ -29,6 +31,23 @@ app.use(express.json({ limit: '64kb' }))
 app.use('/api', (req, res, next) => (req.method === 'GET' || req.method === 'HEAD' ? next() : requireSameOrigin(req, res, next)))
 
 let dbState = { ok: false, error: '尚未检测' }
+let readyPromise = null
+
+/** 首次请求前真连一次库；Serverless 中复用同一个 Promise，不会每个请求重连 */
+function ready() {
+  if (!readyPromise) {
+    readyPromise = ping().then((state) => {
+      dbState = state
+      if (!state.ok) throw new Error(state.error)
+      return state
+    })
+  }
+  return readyPromise
+}
+
+app.use('/api', async (req, res, next) => {
+  try { await ready(); next() } catch (e) { next(e) }
+})
 
 app.get('/api/health', (req, res) => res.json({
   ok: true,
@@ -39,7 +58,7 @@ app.get('/api/health', (req, res) => res.json({
   storageBackend: dbState.ok ? dbState.mode : null, // sqlite（本地文件）| turso（云库）
   database: dbState.ok ? dbState.database : null,
   storageError: dbState.ok ? null : dbState.error,
-  mail: mailChannel() // smtp | http（Mailjet/Brevo HTTPS API）| dev-console
+  mail: mailChannel() // smtp | http（Mailjet/SendGrid/Brevo HTTPS API）| dev-console
 }))
 
 app.use('/api/auth', authRoutes)
@@ -50,7 +69,7 @@ app.use('/api/community', communityRoutes)
 app.use('/api/social', socialRouter)
 app.use('/api/admin', adminRouter)
 
-// 生产模式：托管前端构建产物，单端口对外（Render 部署用）
+// 生产模式：托管前端构建产物，单端口对外（Render / 容器部署用）
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const clientDist = path.resolve(__dirname, '..', '..', 'client', 'dist')
 if (fs.existsSync(clientDist)) {
@@ -62,18 +81,8 @@ if (fs.existsSync(clientDist)) {
 app.use((err, req, res, next) => {
   console.error('[api]', err)
   if (res.headersSent) return next(err)
-  res.status(500).json({ error: '服务器开小差了' })
+  res.status(500).json({ error: '服务器开小差了', detail: process.env.NODE_ENV === 'development' ? String(err?.message || err) : undefined })
 })
-
-// 启动前先真连一次库：连不上就明确报错退出，绝不静默退化成内存存储（那会让用户以为数据存住了）
-dbState = await ping()
-if (!dbState.ok) {
-  console.error('数据库连接失败，服务未启动。')
-  console.error(`  ${dbState.error}`)
-  console.error('  → 本地：检查数据目录是否可写（默认 server/data/，或环境变量 OBJECT_DB_FILE）')
-  console.error('  → 云端：检查 TURSO_DATABASE_URL / TURSO_AUTH_TOKEN 是否正确、是否过期')
-  process.exit(1)
-}
 
 const mailLog = () => {
   const c = mailChannel()
@@ -85,10 +94,24 @@ const mailLog = () => {
   return '开发模式（只打印到控制台，不发邮件）'
 }
 
-app.listen(PORT, () => {
-  console.log(`OBJECT. API → http://127.0.0.1:${PORT}`)
-  console.log(`  认证: 服务端会话（HttpOnly cookie）· 密码 Argon2id · 验证码/重置令牌带过期`)
-  console.log(`  邮件: ${mailLog()}${isDevExpose() ? ' · 开发回传验证码已开启（生产须关闭 AUTH_DEV_EXPOSE_CODES）' : ''}`)
-  console.log(`  DeepSeek: ${process.env.DEEPSEEK_API_KEY ? process.env.DEEPSEEK_MODEL || 'deepseek-chat' : '未配置密钥 → 服务端降级回复，SSE 链路照常可用'}`)
-  console.log(`  存储: SQLite ${dbState.version}（${dbState.mode === 'turso' ? 'Turso 云库' : '本地文件'}）· 库 ${dbState.database}`)
-})
+const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+
+if (isDirectRun) {
+  ready().then(() => {
+    app.listen(PORT, () => {
+      console.log(`OBJECT. API → http://127.0.0.1:${PORT}`)
+      console.log(`  认证: 服务端会话（HttpOnly cookie）· 密码 Argon2id · 验证码/重置令牌带过期`)
+      console.log(`  邮件: ${mailLog()}${isDevExpose() ? ' · 开发回传验证码已开启（生产须关闭 AUTH_DEV_EXPOSE_CODES）' : ''}`)
+      console.log(`  DeepSeek: ${process.env.DEEPSEEK_API_KEY ? process.env.DEEPSEEK_MODEL || 'deepseek-chat' : '未配置密钥 → 服务端降级回复，SSE 链路照常可用'}`)
+      console.log(`  存储: SQLite ${dbState.version}（${dbState.mode === 'turso' ? 'Turso 云库' : '本地文件'}）· 库 ${dbState.database}`)
+    })
+  }).catch((e) => {
+    console.error('数据库连接失败，服务未启动。')
+    console.error(`  ${e?.message || e}`)
+    console.error('  → 本地：检查数据目录是否可写（默认 server/data/，或环境变量 OBJECT_DB_FILE）')
+    console.error('  → 云端：检查 TURSO_DATABASE_URL / TURSO_AUTH_TOKEN 是否正确、是否过期')
+    process.exit(1)
+  })
+}
+
+export default app
