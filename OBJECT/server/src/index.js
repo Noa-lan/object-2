@@ -17,7 +17,7 @@ import meRoutes from './routes/me.js'
 import archiveRoutes from './routes/archive.js'
 import { socialRouter, adminRouter } from './routes/social.js'
 import { requireSameOrigin } from './auth.js'
-import { isDevExpose, mailChannel } from './mailer.js'
+import { isDevExpose, mailChannel, mailApiProvider } from './mailer.js'
 import { ping } from './db.js'
 
 const app = express()
@@ -39,7 +39,7 @@ app.get('/api/health', (req, res) => res.json({
   storageBackend: dbState.ok ? dbState.mode : null, // sqlite（本地文件）| turso（云库）
   database: dbState.ok ? dbState.database : null,
   storageError: dbState.ok ? null : dbState.error,
-  mail: mailChannel() // smtp | http（Brevo HTTPS API）| dev-console
+  mail: mailChannel() // smtp | http（Mailjet/Brevo HTTPS API）| dev-console
 }))
 
 app.use('/api/auth', authRoutes)
@@ -78,7 +78,7 @@ if (!dbState.ok) {
 const mailLog = () => {
   const c = mailChannel()
   if (c === 'smtp') return `SMTP（${process.env.SMTP_HOST}）`
-  if (c === 'http') return `HTTPS 邮件 API（${process.env.MAIL_API_PROVIDER || 'brevo'}）`
+  if (c === 'http') return `HTTPS 邮件 API（${mailApiProvider() === 'mailjet' ? 'Mailjet' : 'Brevo'}）`
   return '开发模式（只打印到控制台，不发邮件）'
 }
 

@@ -1,9 +1,12 @@
 /* ============================================================
    邮件发送：验证码 / 重置链接一律由服务端生成、服务端发送。
    投递通道（按优先级自动选择）：
-   1) HTTPS 邮件 API（Brevo）：配置 BREVO_API_KEY + MAIL_FROM 即启用。
-      Render 免费实例封禁 SMTP 端口，云端部署走这条；只走 443 HTTPS。
-   2) 传统 SMTP（nodemailer）：本地或允许 SMTP 的服务器使用。
+   1) HTTPS 邮件 API（只走 443，绕过云平台对 SMTP 端口的封禁）：
+      · Mailjet：MAILJET_API_KEY + MAILJET_API_SECRET（或 MJ_APIKEY_PUBLIC / MJ_APIKEY_PRIVATE）
+      · Brevo：BREVO_API_KEY
+      · 可用 MAIL_API_PROVIDER=mailjet|brevo 显式指定；留空时配了 Mailjet 优先 Mailjet
+      · 以上都需 MAIL_FROM（"OBJECT. <你的邮箱>" 或纯邮箱）
+   2) 传统 SMTP（nodemailer）：本地或允许 SMTP 的服务器使用
    3) 开发模式：都没配置时只打印到服务端控制台，不下发给客户端。
    注意：AUTH_DEV_EXPOSE_CODES=1 时额外把码回给前端（仅本地演示，生产必须关闭）
    ============================================================ */
@@ -12,8 +15,6 @@ import nodemailer from 'nodemailer'
 const DEV_EXPOSE = process.env.AUTH_DEV_EXPOSE_CODES === '1'
 const APP_NAME = 'OBJECT. 个人档案馆'
 const PUBLIC_URL = process.env.PUBLIC_URL || 'http://127.0.0.1:5173'
-const MAIL_PROVIDER = String(process.env.MAIL_API_PROVIDER || 'brevo').trim().toLowerCase()
-const BREVO_API_KEY = String(process.env.BREVO_API_KEY || '').trim()
 
 /** 解析 "昵称 <邮箱>" 或纯邮箱 */
 function parseSender(raw, fallbackEmail = '') {
@@ -25,16 +26,40 @@ function parseSender(raw, fallbackEmail = '') {
 }
 
 const SENDER = parseSender(process.env.MAIL_FROM || process.env.SMTP_FROM, process.env.SMTP_USER || '')
+const SENDER_OK = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(SENDER.email)
 const FROM = process.env.MAIL_FROM || process.env.SMTP_FROM || process.env.SMTP_USER || 'OBJECT. <no-reply@object.local>'
 
-// HTTPS 邮件 API 就绪条件：提供商为 brevo + API Key + 有效的发件人邮箱
-const HTTP_READY = Boolean(MAIL_PROVIDER === 'brevo' && BREVO_API_KEY && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(SENDER.email))
+/* ---------- HTTPS 邮件 API 凭证 ---------- */
+const RAW_PROVIDER = String(process.env.MAIL_API_PROVIDER || process.env.MAIL_PROVIDER || '').trim().toLowerCase()
+const BREVO_API_KEY = String(process.env.BREVO_API_KEY || '').trim()
+const MAILJET_API_KEY = String(process.env.MAILJET_API_KEY || process.env.MJ_APIKEY_PUBLIC || '').trim()
+const MAILJET_API_SECRET = String(process.env.MAILJET_API_SECRET || process.env.MJ_APIKEY_PRIVATE || '').trim()
+const MAILJET_CREDS_OK = Boolean(MAILJET_API_KEY && MAILJET_API_SECRET)
+const BREVO_CREDS_OK = Boolean(BREVO_API_KEY)
+
+/** 本次启用的 HTTPS 提供商：显式配置优先；否则有 Mailjet 完整凭证就用 Mailjet，再否则 Brevo */
+const MAIL_PROVIDER = (RAW_PROVIDER === 'mailjet' || RAW_PROVIDER === 'brevo')
+  ? RAW_PROVIDER
+  : (MAILJET_CREDS_OK ? 'mailjet' : 'brevo')
+const PROVIDER_CREDS_OK = MAIL_PROVIDER === 'mailjet' ? MAILJET_CREDS_OK : BREVO_CREDS_OK
+const PROVIDER_LABEL = MAIL_PROVIDER === 'mailjet' ? 'Mailjet' : 'Brevo'
+
+// HTTPS 邮件 API 就绪条件：提供商凭证 + 有效的发件人邮箱
+const HTTP_READY = Boolean(PROVIDER_CREDS_OK && SENDER_OK)
 // SMTP 就绪条件：主机 + 账号 + 授权码齐全，缺任意一项都不启用，避免「以为在发信其实没发」
 const SMTP_READY = Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASSWORD)
 
-if (BREVO_API_KEY && !HTTP_READY) {
-  console.warn('[mail] BREVO_API_KEY 已配置，但 MAIL_FROM（发件人邮箱）缺失或无效 → 未启用 HTTPS 邮件 API')
-} else if (MAIL_PROVIDER === 'brevo' && !BREVO_API_KEY && process.env.SMTP_HOST && !SMTP_READY) {
+if (MAIL_PROVIDER === 'mailjet') {
+  if (MAILJET_API_KEY && !MAILJET_API_SECRET) console.warn('[mail] MAILJET_API_KEY 已配置，但缺少 MAILJET_API_SECRET → 未启用 Mailjet HTTPS 邮件 API')
+  else if (MAILJET_API_SECRET && !MAILJET_API_KEY) console.warn('[mail] MAILJET_API_SECRET 已配置，但缺少 MAILJET_API_KEY → 未启用 Mailjet HTTPS 邮件 API')
+  else if (MAILJET_CREDS_OK && !SENDER_OK) console.warn('[mail] Mailjet 凭证已配置，但 MAIL_FROM（发件人邮箱）缺失或无效 → 未启用 HTTPS 邮件 API')
+} else if (BREVO_API_KEY && !SENDER_OK) {
+  console.warn('[mail] BREVO_API_KEY 已配置，但缺少 MAIL_FROM 或格式无效 → 未启用 HTTPS 邮件 API')
+}
+if (RAW_PROVIDER && RAW_PROVIDER !== 'mailjet' && RAW_PROVIDER !== 'brevo') {
+  console.warn(`[mail] MAIL_API_PROVIDER=${RAW_PROVIDER} 不支持（可选 mailjet / brevo），已自动选择 ${PROVIDER_LABEL}`)
+}
+if (!HTTP_READY && process.env.SMTP_HOST && !SMTP_READY) {
   console.warn('[mail] SMTP_HOST 已配置，但缺少 SMTP_USER / SMTP_PASSWORD → 回退开发模式（只打印到控制台，不发邮件）')
 }
 
@@ -48,46 +73,78 @@ if (!HTTP_READY && SMTP_READY) {
   })
 }
 
-/** 当前真实投递方式：'http'（Brevo API）| 'smtp' | 'dev-console' */
+/** 当前真实投递方式：'http'（HTTPS 邮件 API）| 'smtp' | 'dev-console' */
 const MODE = HTTP_READY ? 'http' : (transporter ? 'smtp' : 'dev-console')
 
-async function sendViaBrevo(to, subject, text) {
+function parseJson(text) {
+  try { return JSON.parse(text) } catch { return null }
+}
+
+async function postJson(url, headers, bodyObj, label) {
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), 12000)
   try {
-    const resp = await fetch('https://api.brevo.com/v3/smtp/email', {
+    const resp = await fetch(url, {
       method: 'POST',
       signal: ctrl.signal,
-      headers: {
-        'api-key': BREVO_API_KEY,
-        'content-type': 'application/json',
-        accept: 'application/json'
-      },
-      body: JSON.stringify({
-        sender: { name: SENDER.name, email: SENDER.email },
-        to: [{ email: to }],
-        subject,
-        textContent: text
-      })
+      headers: { 'content-type': 'application/json', accept: 'application/json', ...headers },
+      body: JSON.stringify(bodyObj)
     })
-    if (!resp.ok) {
-      const detail = await resp.text().catch(() => '')
-      console.error(`[mail:http] 发送失败 → ${to}: HTTP ${resp.status} ${detail.slice(0, 300)}`)
-      return { channel: 'http-failed', error: `HTTP ${resp.status}` }
-    }
-    return { channel: 'http' }
+    const raw = await resp.text().catch(() => '')
+    return { ok: resp.ok, status: resp.status, data: parseJson(raw), raw }
   } catch (e) {
-    console.error(`[mail:http] 发送失败 → ${to}: ${e?.message || e}`)
-    return { channel: 'http-failed', error: String(e?.message || e) }
+    console.error(`[mail:${label}] 发送失败: ${e?.message || e}`)
+    return { ok: false, status: 0, data: null, raw: '', networkError: String(e?.message || e) }
   } finally {
     clearTimeout(timer)
   }
 }
 
+async function sendViaBrevo(to, subject, text) {
+  const r = await postJson('https://api.brevo.com/v3/smtp/email', { 'api-key': BREVO_API_KEY }, {
+    sender: { name: SENDER.name, email: SENDER.email },
+    to: [{ email: to }],
+    subject,
+    textContent: text
+  }, 'brevo')
+  if (!r.ok) {
+    console.error(`[mail:brevo] 发送失败 → ${to}: ${r.networkError || `HTTP ${r.status} ${String(r.raw || '').slice(0, 300)}`}`)
+    return { channel: 'http-failed', error: r.networkError || `HTTP ${r.status}` }
+  }
+  return { channel: 'http' }
+}
+
+async function sendViaMailjet(to, subject, text) {
+  const basic = Buffer.from(`${MAILJET_API_KEY}:${MAILJET_API_SECRET}`).toString('base64')
+  const r = await postJson('https://api.mailjet.com/v3.1/send', { authorization: `Basic ${basic}` }, {
+    Messages: [{
+      From: { Email: SENDER.email, Name: SENDER.name },
+      To: [{ Email: to }],
+      Subject: subject,
+      TextPart: text
+    }]
+  }, 'mailjet')
+  if (!r.ok) {
+    const detail = r.data?.ErrorMessage
+      || r.data?.Messages?.[0]?.Errors?.map?.(e => e.ErrorMessage || e.ErrorCode).filter(Boolean).join('; ')
+      || String(r.raw || '').slice(0, 300)
+    console.error(`[mail:mailjet] 发送失败 → ${to}: ${r.networkError || `HTTP ${r.status} ${detail || ''}`}`)
+    return { channel: 'http-failed', error: r.networkError || `HTTP ${r.status}` }
+  }
+  // Mailjet 正常返回 200，但仍要核对每条消息的 Status 是否为 success
+  const msg = r.data?.Messages?.[0]
+  if (msg && msg.Status && msg.Status !== 'success') {
+    const detail = msg.Errors?.map?.(e => e.ErrorMessage || e.ErrorCode).filter(Boolean).join('; ') || msg.Status
+    console.error(`[mail:mailjet] 发送未成功 → ${to}: ${detail}`)
+    return { channel: 'http-failed', error: String(detail) }
+  }
+  return { channel: 'http' }
+}
+
 /** 发送纯文本邮件；失败不让注册/找回流程 500，返回失败通道由上层给提示 */
 async function deliver(to, subject, text) {
   if (MODE === 'http') {
-    return sendViaBrevo(to, subject, text)
+    return MAIL_PROVIDER === 'mailjet' ? sendViaMailjet(to, subject, text) : sendViaBrevo(to, subject, text)
   }
   if (MODE === 'smtp') {
     try {
@@ -123,8 +180,11 @@ export async function sendResetLink(email, token, expiresIn) {
 
 export const isDevExpose = () => DEV_EXPOSE
 
-/** 当前投递通道：'http' = HTTPS 邮件 API（Brevo）；'smtp' = SMTP；'dev-console' = 只打印到服务端控制台 */
+/** 当前投递通道：'http' = HTTPS 邮件 API；'smtp' = SMTP；'dev-console' = 只打印到服务端控制台 */
 export const mailChannel = () => MODE
+
+/** 当前 HTTPS 邮件 API 提供商：'mailjet' | 'brevo'（未启用 http 时为 null） */
+export const mailApiProvider = () => (MODE === 'http' ? MAIL_PROVIDER : null)
 
 /** 是否真实发信（http 或 smtp） */
 export const isRealMail = () => MODE === 'http' || MODE === 'smtp'
