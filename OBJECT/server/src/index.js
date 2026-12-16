@@ -17,6 +17,7 @@ import communityRoutes from './routes/community.js'
 import authRoutes from './routes/auth.js'
 import meRoutes from './routes/me.js'
 import archiveRoutes from './routes/archive.js'
+import audioRoutes from './routes/audio.js'
 import { socialRouter, adminRouter } from './routes/social.js'
 import { requireSameOrigin } from './auth.js'
 import { isDevExpose, mailChannel, mailApiProvider } from './mailer.js'
@@ -26,7 +27,8 @@ const app = express()
 const PORT = Number(process.env.PORT) || 3001
 
 app.use(cors({ origin: (process.env.CORS_ORIGIN || 'http://127.0.0.1:5173').split(','), credentials: true }))
-app.use(express.json({ limit: '4mb' }))
+// 档案同步含压缩封面、音频上传含 base64 本体，都需要比普通 JSON 更大的上限
+app.use(express.json({ limit: '5mb' }))
 // 写请求的同源校验：配合 HttpOnly + SameSite=Lax 的会话 cookie 防 CSRF
 app.use('/api', (req, res, next) => (req.method === 'GET' || req.method === 'HEAD' ? next() : requireSameOrigin(req, res, next)))
 
@@ -64,6 +66,7 @@ app.get('/api/health', (req, res) => res.json({
 app.use('/api/auth', authRoutes)
 app.use('/api/me', meRoutes)
 app.use('/api/archive', archiveRoutes)
+app.use('/api/audio', audioRoutes)
 app.use('/api/ai', aiRoutes)
 app.use('/api/community', communityRoutes)
 app.use('/api/social', socialRouter)

@@ -154,6 +154,20 @@ CREATE TABLE IF NOT EXISTS archives (
   updatedAt   TEXT NOT NULL
 );
 
+/* 展览配乐音频本体：Turso/SQLite 的 BLOB 列，按用户 + 展览 id 隔离。
+   档案 JSON 里只留元数据，音频不跟着整份档案来回传输。 */
+CREATE TABLE IF NOT EXISTS audio_files (
+  userId    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  key       TEXT    NOT NULL,
+  name      TEXT    NOT NULL DEFAULT '',
+  mime      TEXT    NOT NULL DEFAULT 'audio/mpeg',
+  size      INTEGER NOT NULL DEFAULT 0,
+  data      BLOB    NOT NULL,
+  createdAt TEXT    NOT NULL,
+  updatedAt TEXT    NOT NULL,
+  PRIMARY KEY (userId, key)
+);
+
 CREATE TABLE IF NOT EXISTS community_posts (
   id          TEXT PRIMARY KEY,
   userId      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

@@ -197,7 +197,10 @@ function applyMeta(a) {
     state.kind = 'ambient'; state.label = a.name || p.name; state.sub = '内置氛围音 · ' + p.hint
   } else {
     state.kind = 'file'; state.label = a.name || '一段声音'
-    state.sub = a.mode === 'memory' ? '本次浏览有效' : (a.size ? (a.size / 1048576).toFixed(1) + ' MB · 你的音频' : '你的音频')
+    const size = a.size ? (a.size / 1048576).toFixed(1) + ' MB · ' : ''
+    state.sub = a.mode === 'memory' ? '本次浏览有效'
+      : a.mode === 'cloud' ? size + '云端音频 · 所有设备可用'
+      : (size ? size + '你的音频' : '你的音频')
   }
 }
 

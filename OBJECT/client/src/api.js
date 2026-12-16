@@ -40,6 +40,13 @@ export const authApi = {
   patchProfile: (payload) => api('/auth/profile', { method: 'PATCH', body: payload })
 }
 
+/* 展览配乐音频本体：上传/取回/删除都按服务端会话隔离，不进档案 JSON */
+export const audioApi = {
+  upload: (key, payload) => api(`/audio/${encodeURIComponent(key)}`, { method: 'POST', body: payload }),
+  get: (key) => api(`/audio/${encodeURIComponent(key)}`),
+  remove: (key) => api(`/audio/${encodeURIComponent(key)}`, { method: 'DELETE' })
+}
+
 export const archiveApi = {
   all: () => api('/archive'),
   save: (payload) => api('/archive', { method: 'PUT', body: payload }),

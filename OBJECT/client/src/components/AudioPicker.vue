@@ -54,7 +54,9 @@ async function onFile(file) {
       loop: old?.loop !== false,
       autoplay: old?.autoplay !== false
     })
-    emit('toast', meta.warning || `已放上「${meta.name}」`)
+    emit('toast', meta.warning || (meta.mode === 'cloud'
+      ? `已放上「${meta.name}」· 换设备也能听见`
+      : `已放上「${meta.name}」`))
   } catch (e) {
     err.value = '音频没能保存，换一个文件试试'
   } finally {
@@ -109,13 +111,13 @@ const fmtSize = (n) => n ? (n / 1048576).toFixed(1) + ' MB' : ''
           <span class="ap-file-icon"><Music2 :size="18" :stroke-width="1.6" /></span>
           <span class="ap-file-copy">
             <strong>{{ audio.name }}</strong>
-            <small>{{ fmtSize(audio.size) }} <span class="divider-dot">·</span> {{ audio.mode === 'memory' ? '本次浏览有效' : '已保存在这台设备' }}</small>
+            <small>{{ fmtSize(audio.size) }} <span class="divider-dot">·</span> {{ audio.mode === 'cloud' ? '已存到云端 · 所有设备可用' : (audio.mode === 'memory' ? '本次浏览有效' : '已保存在这台设备') }}</small>
           </span>
           <button class="ap-file-remove" title="移除" @click="removeFile"><Trash2 :size="15" :stroke-width="1.6" /></button>
         </template>
         <template v-else>
           <Upload :size="19" :stroke-width="1.5" />
-          <span><strong>{{ busy ? '正在放进去…' : '拖进来，或点这里选一首' }}</strong><small>MP3 / WAV / M4A / OGG · 离线演示建议 2 MB 以内</small></span>
+          <span><strong>{{ busy ? '正在上传到云端…' : '拖进来，或点这里选一首' }}</strong><small>MP3 / WAV / M4A / OGG · 3 MB 以内可跨设备同步</small></span>
         </template>
         <input ref="fileInput" type="file" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.flac" hidden @change="onSelect" />
         <button v-if="audio?.kind !== 'file' && !busy" class="ap-drop-hit" @click="fileInput.click()"></button>
