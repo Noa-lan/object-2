@@ -1,7 +1,7 @@
 <script setup>
-import { computed, onMounted, onBeforeUnmount } from 'vue'
+import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, RouterLink } from 'vue-router'
-import { ArrowLeft, ArrowUpRight, LockKeyhole, ArrowDown } from 'lucide-vue-next'
+import { ArrowLeft, ArrowUpRight, LockKeyhole, ArrowDown, X } from 'lucide-vue-next'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import ExhibitionAudioBar from '@/components/ExhibitionAudioBar.vue'
 import { useArchiveStore } from '@/stores/archive'
@@ -14,13 +14,32 @@ const isPreview = computed(() => route.query.preview === '1')
 const visible = computed(() => exhibition.value && (exhibition.value.visibility === 'public' || isPreview.value))
 const items = computed(() => exhibition.value ? exhibition.value.objectIds.map(id => store.objectById(id)).filter(Boolean) : [])
 const fmt = (d) => d ? new Date(d).toLocaleDateString('zh-CN', { month: 'long', year: 'numeric' }) : ''
+
+/* 网格里的图缩小后，细节交给点击看大图：不牺牲原图可看性 */
+const lightbox = ref(null)
+function openLightbox(o) {
+  if (!o?.cover) return
+  lightbox.value = o
+  document.body.style.overflow = 'hidden'
+}
+function closeLightbox() {
+  lightbox.value = null
+  document.body.style.overflow = ''
+}
+function onKey(e) { if (e.key === 'Escape') closeLightbox() }
+
 let timer
 onMounted(() => {
   // 直接打开公开链接时也要把档案取回来，配乐与展品才不会是空的
   if (!store._loadedFor) store.loadFromServer()
   timer = window.setTimeout(() => observeReveals(document), 120)
+  window.addEventListener('keydown', onKey)
 })
-onBeforeUnmount(() => clearTimeout(timer))
+onBeforeUnmount(() => {
+  clearTimeout(timer)
+  window.removeEventListener('keydown', onKey)
+  document.body.style.overflow = ''
+})
 </script>
 
 <template>
@@ -67,8 +86,11 @@ onBeforeUnmount(() => clearTimeout(timer))
 
       <!-- GALLERY LAYOUT -->
       <section v-if="exhibition.layout === 'gallery'" class="pub-gallery">
-        <figure v-for="(o, i) in items" :key="o.id" class="pub-figure reveal" :class="[`a-${o.aspect}`, i % 5 === 0 ? 'wide' : '']" :data-reveal-delay="(i % 4) * 70" v-parallax="0.3">
-          <div class="pub-fig-media media" data-cursor="VIEW"><img :src="o.cover" :alt="o.title" loading="lazy" /></div>
+        <figure v-for="(o, i) in items" :key="o.id" class="pub-figure reveal" :class="`a-${o.aspect}`" :data-reveal-delay="(i % 4) * 70" v-parallax="0.3">
+          <div class="pub-fig-media media" data-cursor="VIEW" role="button" tabindex="0" :aria-label="`看大图：${o.title}`"
+            @click="openLightbox(o)" @keydown.enter="openLightbox(o)">
+            <img :src="o.cover" :alt="o.title" loading="lazy" />
+          </div>
           <figcaption>
             <span class="fig-no">{{ String(i + 1).padStart(2, '0') }} <span class="divider-dot">/</span> {{ o.type.toUpperCase() }}</span>
             <h3 class="display">{{ o.title }}</h3>
@@ -80,7 +102,10 @@ onBeforeUnmount(() => clearTimeout(timer))
       <!-- EDITORIAL LAYOUT -->
       <section v-else class="pub-editorial">
         <article v-for="(o, i) in items" :key="o.id" class="pub-chapter reveal" :class="{ reverse: i % 2 === 1 }">
-          <div class="chapter-media media" v-parallax="0.35"><img :src="o.cover" :alt="o.title" loading="lazy" /></div>
+          <div class="chapter-media media" data-cursor="VIEW" role="button" tabindex="0" :aria-label="`看大图：${o.title}`"
+            v-parallax="0.35" @click="openLightbox(o)" @keydown.enter="openLightbox(o)">
+            <img :src="o.cover" :alt="o.title" loading="lazy" />
+          </div>
           <div class="chapter-copy">
             <span class="chapter-no">CHAPTER {{ String(i + 1).padStart(2, '0') }}</span>
             <span class="eyebrow">{{ o.type.toUpperCase() }} <span class="divider-dot">·</span> NO. {{ o.no }} <span class="divider-dot">·</span> ★ {{ o.rating || '—' }}</span>
@@ -113,6 +138,21 @@ onBeforeUnmount(() => clearTimeout(timer))
       <p>{{ exhibition ? '主人还没有公开这场展览，也可能是链接被改回了私密。' : '这个链接没有指向 OBJECT. 里的展览。' }}</p>
       <RouterLink to="/app/dashboard" class="btn">回到 OBJECT. 首页 <ArrowUpRight :size="14" /></RouterLink>
     </section>
+
+    <!-- 小图网格的补充：点开看完整原图（Esc / 点遮罩 / 关闭按钮退出） -->
+    <Teleport to="body">
+      <div v-if="lightbox" class="pub-lightbox" @click.self="closeLightbox">
+        <button class="lb-close" aria-label="关闭大图" @click="closeLightbox"><X :size="20" :stroke-width="1.6" /></button>
+        <figure class="lb-figure">
+          <img :src="lightbox.cover" :alt="lightbox.title" />
+          <figcaption>
+            <span class="lb-no">NO. {{ String(lightbox.no || '').padStart(3, '0') }} <span class="divider-dot">·</span> {{ String(lightbox.type || '').toUpperCase() }}</span>
+            <h3 class="display">{{ lightbox.title }}</h3>
+            <p v-if="lightbox.description">{{ lightbox.description }}</p>
+          </figcaption>
+        </figure>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -145,20 +185,20 @@ onBeforeUnmount(() => clearTimeout(timer))
 .pub-divider { display: flex; align-items: center; gap: 20px; padding: 0 var(--page-pad); font-size: 9px; letter-spacing: 0.2em; color: var(--text-3); }
 .pub-divider .rule { flex: 1; height: 1px; background: var(--border); }
 
-.pub-gallery { columns: 3; column-gap: clamp(20px, 2.6vw, 42px); padding: 60px var(--page-pad) 90px; }
-.pub-figure { break-inside: avoid; margin-bottom: clamp(36px, 4vw, 64px); }
-.pub-figure.wide { column-span: all; }
-.pub-fig-media { border: 1px solid var(--border-soft); }
+/* 展品网格：桌面四列、更紧的间距，单图不再占满一屏；细节交给点击看大图 */
+.pub-gallery { columns: 4; column-gap: clamp(14px, 1.8vw, 26px); padding: 48px var(--page-pad) 80px; }
+.pub-figure { break-inside: avoid; margin-bottom: clamp(22px, 2.4vw, 38px); }
+.pub-fig-media { border: 1px solid var(--border-soft); cursor: zoom-in; }
 .pub-figure.a-portrait .pub-fig-media { aspect-ratio: 3 / 4; }
 .pub-figure.a-square .pub-fig-media { aspect-ratio: 1; }
 .pub-figure.a-landscape .pub-fig-media { aspect-ratio: 4 / 3; }
-.pub-figure.wide .pub-fig-media { aspect-ratio: 21 / 9; }
 .pub-fig-media img { transform: scale(1.001) translate(calc(var(--px, 0) * -5px), calc(var(--py, 0) * -5px)); }
 .pub-figure:hover .pub-fig-media img { transform: scale(1.05) translate(calc(var(--px, 0) * -8px), calc(var(--py, 0) * -8px)); }
-.pub-figure figcaption { padding-top: 16px; max-width: 420px; }
+.pub-figure figcaption { padding-top: 11px; max-width: 320px; }
 .fig-no { font-size: 9px; letter-spacing: 0.18em; color: var(--accent); }
-.pub-figure h3 { font-size: clamp(24px, 2.6vw, 38px); line-height: 1.1; margin: 8px 0 8px; }
-.pub-figure p { font-size: 12px; line-height: 1.8; color: var(--text-3); }
+.pub-figure h3 { font-size: clamp(17px, 1.5vw, 24px); line-height: 1.15; margin: 6px 0 6px; }
+.pub-figure p { font-size: 11px; line-height: 1.7; color: var(--text-3); }
+.chapter-media { cursor: zoom-in; }
 
 .pub-editorial { padding: 30px var(--page-pad) 60px; }
 .pub-chapter { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: clamp(34px, 6vw, 100px); align-items: center; padding: clamp(50px, 7vw, 110px) 0; border-bottom: 1px solid var(--border-soft); }
@@ -188,6 +228,19 @@ onBeforeUnmount(() => clearTimeout(timer))
 .pub-locked p { font-size: 13px; color: var(--text-2); max-width: 420px; line-height: 1.8; }
 .pub-locked .btn { margin-top: 12px; }
 
+/* ---------- 看大图 ---------- */
+.pub-lightbox { position: fixed; inset: 0; z-index: 200; display: flex; align-items: center; justify-content: center; padding: clamp(20px, 4vw, 64px); background: color-mix(in srgb, var(--bg) 86%, transparent); backdrop-filter: blur(14px); }
+.lb-close { position: absolute; top: clamp(16px, 3vw, 32px); right: clamp(16px, 3vw, 32px); width: 38px; height: 38px; display: grid; place-items: center; border: 1px solid var(--border-soft); border-radius: 50%; color: var(--text-2); background: var(--surface); }
+.lb-close:hover { color: var(--accent); border-color: var(--accent); }
+.lb-figure { display: flex; flex-direction: column; align-items: center; gap: 14px; max-width: min(92vw, 1200px); max-height: 92vh; margin: 0; }
+.lb-figure img { max-width: 100%; max-height: 76vh; width: auto; height: auto; object-fit: contain; border: 1px solid var(--border-soft); box-shadow: 0 20px 70px color-mix(in srgb, var(--text) 18%, transparent); }
+.lb-figure figcaption { text-align: center; max-width: 620px; }
+.lb-no { font-size: 9px; letter-spacing: 0.18em; color: var(--text-3); }
+.lb-figure h3 { font-size: clamp(22px, 3vw, 34px); margin: 8px 0 6px; }
+.lb-figure p { font-size: 11.5px; line-height: 1.8; color: var(--text-3); }
+
+@media (min-width: 1800px) { .pub-gallery { columns: 5; } }
+@media (max-width: 1280px) { .pub-gallery { columns: 3; } }
 @media (max-width: 1000px) {
   .pub-hero, .pub-chapter, .pub-chapter.reverse { grid-template-columns: 1fr; gap: 36px; }
   .pub-chapter.reverse .chapter-media { order: 0; }
