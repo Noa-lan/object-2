@@ -82,9 +82,10 @@ export function useAiAssistant() {
   /** 探测后端是否真的接上了模型：
       用免登录的 /api/health（返回 deepseek 状态），避免匿名进留白时被 401 误判成离线；
       只有服务端确认已配置密钥才走在线模式，否则用本地人格引擎。 */
-  async function probe() {
+  async function probe(retry = true) {
+    // 云函数冷启动 + Turso 连接常需 1.5~3s，超时给足 8s，避免误判为离线降级到本地人格
     const ctl = new AbortController()
-    const t = setTimeout(() => ctl.abort(), 1500)
+    const t = setTimeout(() => ctl.abort(), 8000)
     try {
       const res = await fetch('/api/health', { signal: ctl.signal, credentials: 'include' })
       if (res.ok) {
@@ -96,6 +97,8 @@ export function useAiAssistant() {
     } catch (e) { /* backend offline */ }
     finally { clearTimeout(t) }
     ai.setMode('local')
+    // 首次冷启动超时后再补探一次，不重复排队
+    if (retry) window.setTimeout(() => { if (ai.mode !== 'server') probe(false) }, 2600)
     return false
   }
 
