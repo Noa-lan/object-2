@@ -10,13 +10,14 @@ import { mailChannel, mailApiProvider, sendMail } from '../src/mailer.js'
 
 const channel = mailChannel()
 const provider = mailApiProvider()
-const providerName = provider === 'mailjet' ? 'Mailjet' : 'Brevo'
+const providerName = provider === 'mailjet' ? 'Mailjet' : provider === 'sendgrid' ? 'SendGrid' : 'Brevo'
 const to = process.argv[2] || process.env.SMTP_USER
 
 if (channel === 'dev-console') {
   console.error('邮件通道未配置：二选一（HTTPS API，云端推荐，只走 443）：')
-  console.error('  · Mailjet：MAILJET_API_KEY + MAILJET_API_SECRET + MAIL_FROM')
-  console.error('  · Brevo  ：BREVO_API_KEY + MAIL_FROM')
+  console.error('  · Mailjet  ：MAILJET_API_KEY + MAILJET_API_SECRET + MAIL_FROM')
+  console.error('  · SendGrid ：SENDGRID_API_KEY + MAIL_FROM')
+  console.error('  · Brevo    ：BREVO_API_KEY + MAIL_FROM')
   console.error('或传统 SMTP：SMTP_HOST + SMTP_USER + SMTP_PASSWORD 三者齐全。')
   process.exit(1)
 }
@@ -28,6 +29,8 @@ if (!to) {
 console.log(`当前通道：${channel === 'http' ? `HTTPS 邮件 API（${providerName}）` : `SMTP（${process.env.SMTP_HOST}:${process.env.SMTP_PORT || 587}）`}`)
 if (provider === 'mailjet') {
   console.log('提示：发件邮箱须已在 Mailjet 控制台 Sender addresses 里完成验证，否则会返回 401/400。')
+} else if (provider === 'sendgrid') {
+  console.log('提示：发件邮箱须已在 SendGrid 控制台 Single Sender Verification 里完成验证，否则会返回 403。')
 } else if (channel === 'http') {
   console.log('提示：发件人邮箱须已在 Brevo 控制台完成 Sender 验证，否则会返回 400。')
 }

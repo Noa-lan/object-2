@@ -58,13 +58,13 @@
 | 数据库 | **SQLite 兼容 libSQL（`@libsql/client`）** | 本地开发用单文件 `server/data/object.db`（零安装）；云端把同一套 SQL 指向 Turso 托管云库，免费托管平台没有持久磁盘也不会丢数据；由后端统一访问，前端不直连 |
 | 密码 | Argon2id（@node-rs/argon2） | OWASP 推荐，防暴力破解 |
 | 会话 | 服务端会话 + HttpOnly Cookie | 比前端自签 JWT 更难伪造，JS 读不到 |
-| 邮件 | HTTPS 邮件 API（Mailjet 或 Brevo，云端）+ Nodemailer SMTP（本地/可选） | 免费额度 Mailjet 200 封/天、Brevo 300 封/天；只走 443 端口，不受免费托管封 SMTP 端口影响；未配置时退回开发模式控制台验证码 |
+| 邮件 | HTTPS 邮件 API（Mailjet / SendGrid / Brevo，云端）+ Nodemailer SMTP（本地/可选） | 免费额度 Mailjet 200、SendGrid 100、Brevo 300 封/天；只走 443 端口，不受免费托管封 SMTP 端口影响；未配置时退回开发模式控制台验证码 |
 | 智能体 | DeepSeek `deepseek-chat`（服务端调用）+ SSE 流式 | 密钥不下发到浏览器；按页注入情境与本人档案摘要，形成能聊也能提建议的 agent；失败自动降级本地人格引擎 |
 | 部署 | Render 免费 Web Service + GitHub + Turso + Mailjet/Brevo | **零月费**公网可访问；Render 托管前后端单服务，15 分钟无访问自动休眠、下次访问约 30–60 秒唤醒，数据在 Turso 不丢 |
 
 ## 5. 运维（环境变量 / 日志 / 备份 / 回滚）
 
-- **环境变量**：所有密钥只在服务端，见 `server/.env.example`；`.env` 与数据库文件均被 `.gitignore` 排除。`DEEPSEEK_API_KEY` / `DEEPSEEK_MODEL` / `DEEPSEEK_BASE_URL` 控制智能体模型，可选的 `DEEPSEEK_TRACKING_ID` 随请求以 `X-Tracking-Id` 头发送（不参与鉴权）；未配置密钥时自动回退服务端内置回复，前端仍保留本地人格引擎兜底。`ADMIN_EMAILS` 指定管理员邮箱白名单（部署者才有权限改；只有名单里的邮箱是管理员，留空则无人可进入管理台），`SENSITIVE_WORDS` 可追加自定义敏感词。数据库：`TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`（都留空则用本地文件）；邮件：`MAIL_API_PROVIDER`（`mailjet` / `brevo`，可留空自动选）+ `MAILJET_API_KEY`/`MAILJET_API_SECRET` 或 `BREVO_API_KEY` + `MAIL_FROM`（优先）或 `SMTP_*`。
+- **环境变量**：所有密钥只在服务端，见 `server/.env.example`；`.env` 与数据库文件均被 `.gitignore` 排除。`DEEPSEEK_API_KEY` / `DEEPSEEK_MODEL` / `DEEPSEEK_BASE_URL` 控制智能体模型，可选的 `DEEPSEEK_TRACKING_ID` 随请求以 `X-Tracking-Id` 头发送（不参与鉴权）；未配置密钥时自动回退服务端内置回复，前端仍保留本地人格引擎兜底。`ADMIN_EMAILS` 指定管理员邮箱白名单（部署者才有权限改；只有名单里的邮箱是管理员，留空则无人可进入管理台），`SENSITIVE_WORDS` 可追加自定义敏感词。数据库：`TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN`（都留空则用本地文件）；邮件：`MAIL_API_PROVIDER`（`mailjet` / `sendgrid` / `brevo`，可留空自动选）+ `MAILJET_API_KEY`/`MAILJET_API_SECRET` 或 `SENDGRID_API_KEY` 或 `BREVO_API_KEY` + `MAIL_FROM`（优先）或 `SMTP_*`。
 - **日志**：服务启动打印存储 / 邮件 / AI 状态；请求错误打 `[api]` 日志；`npm run mail:check [收件邮箱]` 自检当前邮件通道并真发一封测试信。
 - **备份**：本地模式备份 `server/data/object.db` 即可；Turso 云库可在控制台创建数据库备份/导出，或本地执行 `turso db export`；换实例只需带着同一个 `TURSO_DATABASE_URL` 即可恢复。
 - **回滚**：本地保留上一份 `object.db` 替换后重启即可；代码侧直接回退 Git 提交让 Render 自动重新部署；表结构变更通过 `npm run migrate`（幂等）执行。
@@ -107,7 +107,7 @@ npm run dev
 > 为什么不能只靠本机：网站服务跑在 `127.0.0.1` 时，电脑休眠/关机/断网网站就停了。把后端放到 Render 的免费实例上 24 小时待命，数据库放 Turso 云库、验证码走 Mailjet（或 Brevo）HTTPS API，就能让用户随时访问，且**不花一分钱**：
 > - **Render Free**：托管 Node 后端 + 前端静态产物，15 分钟没人访问会休眠，下一位访客打开时自动唤醒（首次约 30–60 秒）；每月 750 实例小时免费额度。免费实例**没有持久磁盘、也封禁 SMTP 端口**，所以必须配合下面两项。
 > - **Turso**：与 SQLite 兼容的托管云数据库，填了 `TURSO_DATABASE_URL` 后后端自动从本地文件切到云库；免费额度足够小型社区使用，Render 休眠/重启/重部署都不丢注册、档案、社区和私信。
-> - **HTTPS 邮件 API**：只走 443 端口，不受 Render 封 SMTP 影响，负责发注册验证码与重置密码链接；支持 **Mailjet**（免费 200 封/天）与 **Brevo**（免费 300 封/天），任选其一即可。
+> - **HTTPS 邮件 API**：只走 443 端口，不受 Render 封 SMTP 影响，负责发注册验证码与重置密码链接；支持 **Mailjet**（免费 200 封/天）、**SendGrid**（免费 100 封/天）、**Brevo**（免费 300 封/天），任选其一即可。
 
 ### 第 1 步：建 Turso 云数据库（约 3 分钟）
 
@@ -115,7 +115,7 @@ npm run dev
 2. 在数据库详情页复制 **Database URL**（形如 `libsql://object-xxx.turso.io`）；在 **Tokens / Create Token** 生成一个读写 Token 并复制（只显示一次）。
 3. 记下两项，稍后填到 Render：`TURSO_DATABASE_URL`、`TURSO_AUTH_TOKEN`。
 
-### 第 2 步：开通 HTTPS 邮件 API（Mailjet 或 Brevo，任选一家，约 5 分钟）
+### 第 2 步：开通 HTTPS 邮件 API（Mailjet / SendGrid / Brevo，任选一家，约 5 分钟）
 
 **方案 A：Mailjet（免费 200 封/天）**
 1. 打开 https://www.mailjet.com 注册（免费计划）；先去注册邮箱点激活邮件完成账号激活，再登录控制台；若注册受阻可换方案 B。
@@ -129,6 +129,12 @@ npm run dev
 2. **Senders & Domains → Senders → Add a sender**：填你的 QQ 邮箱和显示名 `OBJECT.`，去 QQ 邮箱点验证链接完成发件人验证。
 3. **SMTP & API → API Keys** 生成一个 API Key 并复制。
 4. 记下：`BREVO_API_KEY`、`MAIL_FROM=OBJECT. <你的QQ邮箱>`；可选自检：`cd server && BREVO_API_KEY=... MAIL_FROM="OBJECT. <你的QQ邮箱>" npm run mail:check 你的邮箱`。
+
+**方案 C：SendGrid（免费 100 封/天）**
+1. 打开 https://sendgrid.com 注册（免费计划 100 封/天，注册时需填真实姓名、地址等信息）。
+2. **Settings → Sender Authentication → Verify a Single Sender**：填发件邮箱与名称 `OBJECT.`，去该邮箱点验证链接完成验证（单个邮箱验证即可，无需域名）。
+3. **Settings → API Keys → Create API Key**：权限选 **Restricted**，至少勾选 **Mail Send → Full Access**，复制生成的 Key（只显示一次）。
+4. 记下：`SENDGRID_API_KEY`、`MAIL_FROM=OBJECT. <已验证的发件邮箱>`；可选自检：`cd server && SENDGRID_API_KEY=... MAIL_FROM="OBJECT. <已验证发件邮箱>" npm run mail:check 你的邮箱`。
 
 ### 第 3 步：Render 建 Web Service（约 5 分钟）
 
@@ -157,6 +163,9 @@ npm run dev
    # 若用 Brevo 则改成：
    # MAIL_API_PROVIDER=brevo
    # BREVO_API_KEY=<Brevo API Key>
+   # 若用 SendGrid 则改成：
+   # MAIL_API_PROVIDER=sendgrid
+   # SENDGRID_API_KEY=<SendGrid API Key>
    MAIL_FROM=OBJECT. <你的QQ邮箱>
 
    # 站点（把 <服务名> 换成 Render 分配的名称）
@@ -196,7 +205,7 @@ npm run dev
 
 - **首次打开慢**：Render 免费实例 15 分钟无请求会休眠，下一位用户首次访问需等约 30–60 秒自动唤醒；唤醒后访问正常。答辩前可提前打开一次页面预热。
 - **数据不丢**：Render 本地文件系统是临时的，但业务数据都存在 Turso 云库，休眠/重启/重新部署都不会丢；AI 对话的服务端短期历史存在进程内存里，休眠后会重置（页面里已加载的聊天显示不受影响）。
-- **邮件额度**：Mailjet 免费 200 封/天（Brevo 免费 300 封/天，按配置的提供商计），对小规模注册与找回足够；验证码有 60 秒重发冷却和每邮箱/IP 限流。
+- **邮件额度**：按配置的提供商计，Mailjet 免费 200 封/天、SendGrid 免费 100 封/天、Brevo 免费 300 封/天，对小规模注册与找回足够；验证码有 60 秒重发冷却和每邮箱/IP 限流。
 - **免费额度**：Render 免费 Web Service 每月 750 实例小时（单实例 24 小时常驻约 744 小时，够用）；Turso 免费额度见其官网。
 - **之后想更稳定**：若访问量变大或不想冷启动，可把 Render 实例升为 Starter（约 $7/月）并在 Environment 保留同一组 Turso + Mailjet/Brevo 配置即可，无需改代码；或改用国内轻量云服务器（`git pull` + `npm run build` + `pm2` 守护，数据库可继续用 Turso 或换回本地 SQLite 文件）。
 - **离线静态版**：GitHub Pages 仍只能展示根目录静态预览（`index.html` + `app.js` + `style.css`，无真实注册/社区/私信），仅供无网演示；正式可用的链接请用上面的 Render 地址。

@@ -78,7 +78,10 @@ if (!dbState.ok) {
 const mailLog = () => {
   const c = mailChannel()
   if (c === 'smtp') return `SMTP（${process.env.SMTP_HOST}）`
-  if (c === 'http') return `HTTPS 邮件 API（${mailApiProvider() === 'mailjet' ? 'Mailjet' : 'Brevo'}）`
+  if (c === 'http') {
+    const p = mailApiProvider()
+    return `HTTPS 邮件 API（${p === 'mailjet' ? 'Mailjet' : p === 'sendgrid' ? 'SendGrid' : 'Brevo'}）`
+  }
   return '开发模式（只打印到控制台，不发邮件）'
 }
 

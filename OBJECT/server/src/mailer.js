@@ -3,8 +3,9 @@
    投递通道（按优先级自动选择）：
    1) HTTPS 邮件 API（只走 443，绕过云平台对 SMTP 端口的封禁）：
       · Mailjet：MAILJET_API_KEY + MAILJET_API_SECRET（或 MJ_APIKEY_PUBLIC / MJ_APIKEY_PRIVATE）
+      · SendGrid：SENDGRID_API_KEY
       · Brevo：BREVO_API_KEY
-      · 可用 MAIL_API_PROVIDER=mailjet|brevo 显式指定；留空时配了 Mailjet 优先 Mailjet
+      · 可用 MAIL_API_PROVIDER=mailjet|sendgrid|brevo 显式指定；留空时按 Mailjet → SendGrid → Brevo 顺序自动选择
       · 以上都需 MAIL_FROM（"OBJECT. <你的邮箱>" 或纯邮箱）
    2) 传统 SMTP（nodemailer）：本地或允许 SMTP 的服务器使用
    3) 开发模式：都没配置时只打印到服务端控制台，不下发给客户端。
@@ -36,13 +37,17 @@ const MAILJET_API_KEY = String(process.env.MAILJET_API_KEY || process.env.MJ_API
 const MAILJET_API_SECRET = String(process.env.MAILJET_API_SECRET || process.env.MJ_APIKEY_PRIVATE || '').trim()
 const MAILJET_CREDS_OK = Boolean(MAILJET_API_KEY && MAILJET_API_SECRET)
 const BREVO_CREDS_OK = Boolean(BREVO_API_KEY)
+const SENDGRID_API_KEY = String(process.env.SENDGRID_API_KEY || '').trim()
+const SENDGRID_CREDS_OK = Boolean(SENDGRID_API_KEY)
 
-/** 本次启用的 HTTPS 提供商：显式配置优先；否则有 Mailjet 完整凭证就用 Mailjet，再否则 Brevo */
-const MAIL_PROVIDER = (RAW_PROVIDER === 'mailjet' || RAW_PROVIDER === 'brevo')
+/** 本次启用的 HTTPS 提供商：显式配置优先；否则按凭证完整度 Mailjet → SendGrid → Brevo */
+const MAIL_PROVIDER = ['mailjet', 'sendgrid', 'brevo'].includes(RAW_PROVIDER)
   ? RAW_PROVIDER
-  : (MAILJET_CREDS_OK ? 'mailjet' : 'brevo')
-const PROVIDER_CREDS_OK = MAIL_PROVIDER === 'mailjet' ? MAILJET_CREDS_OK : BREVO_CREDS_OK
-const PROVIDER_LABEL = MAIL_PROVIDER === 'mailjet' ? 'Mailjet' : 'Brevo'
+  : (MAILJET_CREDS_OK ? 'mailjet' : (SENDGRID_CREDS_OK ? 'sendgrid' : 'brevo'))
+const PROVIDER_CREDS_OK = MAIL_PROVIDER === 'mailjet' ? MAILJET_CREDS_OK
+  : MAIL_PROVIDER === 'sendgrid' ? SENDGRID_CREDS_OK : BREVO_CREDS_OK
+const PROVIDER_LABEL = MAIL_PROVIDER === 'mailjet' ? 'Mailjet'
+  : MAIL_PROVIDER === 'sendgrid' ? 'SendGrid' : 'Brevo'
 
 // HTTPS 邮件 API 就绪条件：提供商凭证 + 有效的发件人邮箱
 const HTTP_READY = Boolean(PROVIDER_CREDS_OK && SENDER_OK)
@@ -56,8 +61,8 @@ if (MAIL_PROVIDER === 'mailjet') {
 } else if (BREVO_API_KEY && !SENDER_OK) {
   console.warn('[mail] BREVO_API_KEY 已配置，但缺少 MAIL_FROM 或格式无效 → 未启用 HTTPS 邮件 API')
 }
-if (RAW_PROVIDER && RAW_PROVIDER !== 'mailjet' && RAW_PROVIDER !== 'brevo') {
-  console.warn(`[mail] MAIL_API_PROVIDER=${RAW_PROVIDER} 不支持（可选 mailjet / brevo），已自动选择 ${PROVIDER_LABEL}`)
+if (RAW_PROVIDER && !['mailjet', 'sendgrid', 'brevo'].includes(RAW_PROVIDER)) {
+  console.warn(`[mail] MAIL_API_PROVIDER=${RAW_PROVIDER} 不支持（可选 mailjet / sendgrid / brevo），已自动选择 ${PROVIDER_LABEL}`)
 }
 if (!HTTP_READY && process.env.SMTP_HOST && !SMTP_READY) {
   console.warn('[mail] SMTP_HOST 已配置，但缺少 SMTP_USER / SMTP_PASSWORD → 回退开发模式（只打印到控制台，不发邮件）')
@@ -141,10 +146,27 @@ async function sendViaMailjet(to, subject, text) {
   return { channel: 'http' }
 }
 
+async function sendViaSendgrid(to, subject, text) {
+  const r = await postJson('https://api.sendgrid.com/v3/mail/send', { authorization: `Bearer ${SENDGRID_API_KEY}` }, {
+    personalizations: [{ to: [{ email: to }] }],
+    from: { email: SENDER.email, name: SENDER.name },
+    subject,
+    content: [{ type: 'text/plain', value: text }]
+  }, 'sendgrid')
+  if (!r.ok) {
+    const detail = r.data?.errors?.[0]?.message || String(r.raw || '').slice(0, 300)
+    console.error(`[mail:sendgrid] 发送失败 → ${to}: ${r.networkError || `HTTP ${r.status} ${detail || ''}`}`)
+    return { channel: 'http-failed', error: r.networkError || `HTTP ${r.status}` }
+  }
+  return { channel: 'http' }
+}
+
 /** 发送纯文本邮件；失败不让注册/找回流程 500，返回失败通道由上层给提示 */
 async function deliver(to, subject, text) {
   if (MODE === 'http') {
-    return MAIL_PROVIDER === 'mailjet' ? sendViaMailjet(to, subject, text) : sendViaBrevo(to, subject, text)
+    if (MAIL_PROVIDER === 'mailjet') return sendViaMailjet(to, subject, text)
+    if (MAIL_PROVIDER === 'sendgrid') return sendViaSendgrid(to, subject, text)
+    return sendViaBrevo(to, subject, text)
   }
   if (MODE === 'smtp') {
     try {
