@@ -118,8 +118,8 @@ npm run dev
 ### 第 2 步：开通 HTTPS 邮件 API（Mailjet 或 Brevo，任选一家，约 5 分钟）
 
 **方案 A：Mailjet（免费 200 封/天）**
-1. 打开 https://www.mailjet.com 注册（免费计划）；若登录/注册受阻可换方案 B。
-2. **Sender addresses & domains → Sender addresses → Add a sender address**：填你的 QQ 邮箱和名称 `OBJECT.`，去 QQ 邮箱点验证邮件里的确认链接完成发件人验证。
+1. 打开 https://www.mailjet.com 注册（免费计划）；先去注册邮箱点激活邮件完成账号激活，再登录控制台；若注册受阻可换方案 B。
+2. **Sender addresses & domains → Sender addresses → Add a sender address**：填发件 QQ 邮箱（可与注册邮箱不同，例如 `2975415609@qq.com`）和名称 `OBJECT.`，去**这个发件邮箱**点验证邮件里的确认链接完成发件人验证。
 3. **Account settings → API Key management**（或右上角头像 → API keys）：查看复制 **API Key** 与 **Secret Key**（也可点 Create a new API key 生成一对新的）。
 4. 记下：`MAILJET_API_KEY`、`MAILJET_API_SECRET`、`MAIL_FROM=OBJECT. <你的QQ邮箱>`（发件邮箱必须与已验证的 Sender 一致）。
 5. 可选自检：`cd server && MAILJET_API_KEY=... MAILJET_API_SECRET=... MAIL_FROM="OBJECT. <你的QQ邮箱>" npm run mail:check 你的邮箱`，收到测试邮件即成功（也可用官方变量名 `MJ_APIKEY_PUBLIC` / `MJ_APIKEY_PRIVATE`）。
