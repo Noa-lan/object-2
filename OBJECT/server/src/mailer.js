@@ -17,9 +17,9 @@ const DEV_EXPOSE = process.env.AUTH_DEV_EXPOSE_CODES === '1'
 const APP_NAME = 'OBJECT. 个人档案馆'
 const PUBLIC_URL = process.env.PUBLIC_URL || 'http://127.0.0.1:5173'
 
-/** 解析 "昵称 <邮箱>" 或纯邮箱 */
+/** 解析 "昵称 <邮箱>" 或纯邮箱；整体被引号包住（部分平台粘贴 .env 不去引号）也能识别 */
 function parseSender(raw, fallbackEmail = '') {
-  const s = String(raw || '').trim()
+  const s = String(raw || '').trim().replace(/^["']+|["']+$/g, '').trim()
   const m = s.match(/^(.*?)<([^>]+)>\s*$/)
   if (m) return { name: m[1].trim().replace(/^"|"$/g, '') || 'OBJECT.', email: m[2].trim() }
   if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)) return { name: 'OBJECT.', email: s }
