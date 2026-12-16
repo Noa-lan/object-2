@@ -17,7 +17,7 @@ node_modules/
 *.sqlite
 *.sqlite3
 server/data/
-data/
+/OBJECT/server/data/
 
 # ===== 日志 =====
 *.log
