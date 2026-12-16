@@ -69,17 +69,21 @@ if (!HTTP_READY && process.env.SMTP_HOST && !SMTP_READY) {
 }
 
 let transporter = null
-if (!HTTP_READY && SMTP_READY) {
+if (SMTP_READY) {
   transporter = nodemailer.createTransport({
     host: process.env.SMTP_HOST,
     port: Number(process.env.SMTP_PORT) || 587,
     secure: process.env.SMTP_SECURE === '1',
-    auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD }
+    auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD },
+    // 云函数有执行时限，避免海外节点连国内 SMTP 时把请求挂死
+    connectionTimeout: 8000,
+    greetingTimeout: 8000,
+    socketTimeout: 12000
   })
 }
 
-/** 当前真实投递方式：'http'（HTTPS 邮件 API）| 'smtp' | 'dev-console' */
-const MODE = HTTP_READY ? 'http' : (transporter ? 'smtp' : 'dev-console')
+/** 当前真实投递方式：显式配置 SMTP 时优先（自家域名发信送达率更高），否则 HTTPS 邮件 API，最后开发模式 */
+const MODE = SMTP_READY ? 'smtp' : (HTTP_READY ? 'http' : 'dev-console')
 
 function parseJson(text) {
   try { return JSON.parse(text) } catch { return null }
@@ -162,19 +166,22 @@ async function sendViaSendgrid(to, subject, text) {
 }
 
 /** 发送纯文本邮件；失败不让注册/找回流程 500，返回失败通道由上层给提示 */
+async function sendViaHttp(to, subject, text) {
+  if (MAIL_PROVIDER === 'mailjet') return sendViaMailjet(to, subject, text)
+  if (MAIL_PROVIDER === 'sendgrid') return sendViaSendgrid(to, subject, text)
+  return sendViaBrevo(to, subject, text)
+}
+
 async function deliver(to, subject, text) {
-  if (MODE === 'http') {
-    if (MAIL_PROVIDER === 'mailjet') return sendViaMailjet(to, subject, text)
-    if (MAIL_PROVIDER === 'sendgrid') return sendViaSendgrid(to, subject, text)
-    return sendViaBrevo(to, subject, text)
-  }
+  if (MODE === 'http') return sendViaHttp(to, subject, text)
   if (MODE === 'smtp') {
     try {
       await transporter.sendMail({ from: FROM, to, subject, text })
       return { channel: 'smtp' }
     } catch (e) {
-      // 发信失败不能让注册/找回流程直接 500：记录原因，返回失败通道由上层给提示
+      // 发信失败不能让注册/找回流程直接 500：记录原因；若 HTTPS 通道可用则自动兜底
       console.error(`[mail:smtp] 发送失败 → ${to}: ${e?.message || e}`)
+      if (HTTP_READY) return sendViaHttp(to, subject, text)
       return { channel: 'smtp-failed', error: String(e?.message || e) }
     }
   }
