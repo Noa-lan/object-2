@@ -208,7 +208,7 @@ function applyMeta(a) {
 function bind(exhibition) {
   const id = exhibition?.id || ''
   const a = exhibition?.audio || null
-  const sig = a ? [a.kind, a.key || '', a.preset || '', a.volume, a.loop, a.autoplay].join('|') : ''
+  const sig = a ? [a.kind, a.key || '', a.preset || '', a.volume, a.loop, a.autoplay, a.url ? 'url' : ''].join('|') : ''
   const token = id + '|' + sig
   if (token === currentToken) return
   currentToken = token

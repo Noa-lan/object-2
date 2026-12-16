@@ -1,19 +1,51 @@
 <script setup>
-import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
+import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, RouterLink } from 'vue-router'
 import { ArrowLeft, ArrowUpRight, LockKeyhole, ArrowDown, X } from 'lucide-vue-next'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import ExhibitionAudioBar from '@/components/ExhibitionAudioBar.vue'
 import { useArchiveStore } from '@/stores/archive'
+import { publicExhibitionApi } from '@/api'
 import { observeReveals } from '@/composables/useReveal'
 
 const store = useArchiveStore()
 const route = useRoute()
-const exhibition = computed(() => store.exhibitions.find(e => e.slug === route.params.slug))
+/* ?u=<ownerId> 表示参观别人的公开展；不带则沿用自己档案里的展览（含编辑预览） */
+const ownerId = computed(() => /^[0-9]{1,18}$/.test(String(route.query.u || '')) ? String(route.query.u) : '')
+const remote = ref(null)
+const loadError = ref('')
+const exhibition = computed(() => remote.value?.exhibition || store.exhibitions.find(e => e.slug === route.params.slug))
 const isPreview = computed(() => route.query.preview === '1')
 const visible = computed(() => exhibition.value && (exhibition.value.visibility === 'public' || isPreview.value))
-const items = computed(() => exhibition.value ? exhibition.value.objectIds.map(id => store.objectById(id)).filter(Boolean) : [])
+const items = computed(() => {
+  if (remote.value) return remote.value.objects
+  return exhibition.value ? (exhibition.value.objectIds || []).map(id => store.objectById(id)).filter(Boolean) : []
+})
+const curator = computed(() => remote.value?.owner?.displayName || curator)
 const fmt = (d) => d ? new Date(d).toLocaleDateString('zh-CN', { month: 'long', year: 'numeric' }) : ''
+
+async function loadRemote() {
+  remote.value = null
+  loadError.value = ''
+  try {
+    const data = await publicExhibitionApi.view(ownerId.value, route.params.slug)
+    const ex = { ...data.exhibition }
+    // 配乐本体单独取，失败不影响展品展示；url 内联进 audio 供声音引擎直接播放
+    if (ex.audio?.kind === 'file' && ex.audio.mode === 'cloud') {
+      try {
+        const a = await publicExhibitionApi.audio(ownerId.value, route.params.slug)
+        ex.audio = { ...ex.audio, url: a.url }
+      } catch (e) { /* 取不到就当安静展厅 */ }
+    }
+    remote.value = { exhibition: ex, objects: data.objects || [], owner: data.owner || null }
+  } catch (e) {
+    loadError.value = e?.message || '这个链接没有指向 OBJECT. 里的展览。'
+  }
+}
+watch([ownerId, () => route.params.slug], () => {
+  if (ownerId.value) loadRemote()
+  else { remote.value = null; loadError.value = ''; if (!store._loadedFor) store.loadFromServer() }
+})
 
 /* 网格里的图缩小后，细节交给点击看大图：不牺牲原图可看性 */
 const lightbox = ref(null)
@@ -30,8 +62,9 @@ function onKey(e) { if (e.key === 'Escape') closeLightbox() }
 
 let timer
 onMounted(() => {
-  // 直接打开公开链接时也要把档案取回来，配乐与展品才不会是空的
-  if (!store._loadedFor) store.loadFromServer()
+  // 参观别人的展走公开端点；自己的展仍从档案同步，配乐与展品才不会是空的
+  if (ownerId.value) loadRemote()
+  else if (!store._loadedFor) store.loadFromServer()
   timer = window.setTimeout(() => observeReveals(document), 120)
   window.addEventListener('keydown', onKey)
 })
@@ -58,7 +91,7 @@ onBeforeUnmount(() => {
       <div class="pub-player"><ExhibitionAudioBar :exhibition="exhibition" theme="light" /></div>
       <section class="pub-hero">
         <div class="pub-hero-text reveal">
-          <span class="eyebrow">AN 展览 BY {{ store.user.displayName.toUpperCase() }} <span class="divider-dot">·</span> {{ fmt(exhibition.updatedAt).toUpperCase() }}</span>
+          <span class="eyebrow">AN 展览 BY {{ curator.toUpperCase() }} <span class="divider-dot">·</span> {{ fmt(exhibition.updatedAt).toUpperCase() }}</span>
           <h1 class="display" v-parallax="0.25">{{ exhibition.title }}</h1>
           <p class="pub-sub display-italic">{{ exhibition.subtitle }}</p>
           <hr class="hairline" />
@@ -124,7 +157,7 @@ onBeforeUnmount(() => {
           <h2 class="display">谢谢你<br /><em>来过这里。</em></h2>
         </div>
         <div class="pub-footer-right">
-          <p>Curated by {{ store.user.displayName }} · {{ fmt(exhibition.createdAt) }}</p>
+          <p>Curated by {{ curator }} · {{ fmt(exhibition.createdAt) }}</p>
           <RouterLink to="/app/dashboard" class="link-more">去逛逛档案 <ArrowUpRight :size="14" :stroke-width="1.6" /></RouterLink>
           <span class="pub-wordmark-small">OBJECT<span>.</span> YOUR WORLD, ARCHIVED.</span>
         </div>
@@ -135,7 +168,7 @@ onBeforeUnmount(() => {
       <LockKeyhole :size="30" :stroke-width="1.2" />
       <span class="eyebrow">访问受限</span>
       <h1 class="display">{{ exhibition ? '这场展览还是私密的。' : '没有找到这场展览' }}</h1>
-      <p>{{ exhibition ? '主人还没有公开这场展览，也可能是链接被改回了私密。' : '这个链接没有指向 OBJECT. 里的展览。' }}</p>
+      <p>{{ exhibition ? '主人还没有公开这场展览，也可能是链接被改回了私密。' : (loadError || '这个链接没有指向 OBJECT. 里的展览。') }}</p>
       <RouterLink to="/app/dashboard" class="btn">回到 OBJECT. 首页 <ArrowUpRight :size="14" /></RouterLink>
     </section>
 

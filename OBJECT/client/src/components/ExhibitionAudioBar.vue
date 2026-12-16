@@ -13,10 +13,12 @@ const router = useRouter()
 const { state, bind, toggle, setVolume, stop } = useExhibitionAudio()
 const volOpen = ref(false)
 
+/* 公开页的配乐 url 可能是几 MB 的 dataURL，签名里只留标记，不做大字符串序列化 */
+const audioSig = (a) => a ? JSON.stringify({ ...a, url: a.url ? 'inline' : undefined }) : ''
 onMounted(() => bind(props.exhibition))
-// 切展览、或同一展览改了配乐，都重新绑定并淡入
+// 切展览、或同一展览改了配乐（含异步取回公开配乐），都重新绑定并淡入
 watch(() => props.exhibition
-  ? `${props.exhibition.id}|${JSON.stringify(props.exhibition.audio || null)}`
+  ? `${props.exhibition.id}|${audioSig(props.exhibition.audio)}`
   : '', () => bind(props.exhibition))
 onBeforeUnmount(() => stop())
 

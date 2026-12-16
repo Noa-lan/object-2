@@ -47,6 +47,12 @@ export const audioApi = {
   remove: (key) => api(`/audio/${encodeURIComponent(key)}`, { method: 'DELETE' })
 }
 
+/* 他人的公开展览：按 (ownerId, slug) 只读，匿名可访问；配乐本体单独取 */
+export const publicExhibitionApi = {
+  view: (ownerId, slug) => api(`/exhibitions/${encodeURIComponent(ownerId)}/${encodeURIComponent(slug)}`),
+  audio: (ownerId, slug) => api(`/exhibitions/${encodeURIComponent(ownerId)}/${encodeURIComponent(slug)}/audio`)
+}
+
 export const archiveApi = {
   all: () => api('/archive'),
   save: (payload) => api('/archive', { method: 'PUT', body: payload }),

@@ -24,6 +24,11 @@ fetchMember()
 watch(id, fetchMember)
 
 const chat = () => { social.openThread(id.value); router.push({ name: 'messages', query: { with: id.value } }) }
+/* 浮层只是预览：带上主人 id 进入公开页，才能看到展览里的物件 */
+function enterExhibition() {
+  if (!openExh.value?.slug) return
+  router.push({ name: 'public-exhibition', params: { slug: openExh.value.slug }, query: { u: id.value } })
+}
 function onMove(e, card) {
   const r = e.currentTarget.getBoundingClientRect()
   tilt.value = { x: ((e.clientY - r.top) / r.height - .5) * -10, y: ((e.clientX - r.left) / r.width - .5) * 10 }
@@ -118,6 +123,9 @@ watch(id, () => { openExh.value = null })
               <button @click="chat"><MessageCircle :size="14" /> 和 TA 聊聊这个展</button>
             </div>
             <div class="mp-modal-sound"><ExhibitionAudioBar :exhibition="openExh" theme="light" :editable="false" /></div>
+            <button v-if="openExh.slug" class="mp-enter" @click="enterExhibition">
+              <ArrowUpRight :size="15" /> 进入展览 · 看 {{ openExh.objectCount }} 件藏品
+            </button>
             <div class="mp-modal-nav">
               <button @click="step(-1)"><ChevronLeft :size="16" /> 上一个</button>
               <button @click="step(1)">下一个 <ChevronRight :size="16" /></button>
@@ -198,8 +206,10 @@ watch(id, () => { openExh.value = null })
 .mp-modal-sub { font-family: var(--font-display); font-style: italic; font-size: 17px; color: var(--text-3); }
 .mp-modal-desc { font-family: var(--font-hand); font-size: 16px; line-height: 2; color: var(--text-2); margin: 26px 0; flex: 1; }
 .mp-modal-foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; font-size: 10px; letter-spacing: .06em; color: var(--text-3); }
-.mp-modal-foot button { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; padding: 9px 15px; border-radius: 100px; background: var(--accent); color: var(--text-on-accent); }
+.mp-modal-foot button { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; padding: 9px 15px; border-radius: 100px; border: 1px solid var(--border-soft); color: var(--accent); }
 .mp-modal-sound { margin-top: 22px; }
+.mp-enter { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; margin-top: 16px; font-size: 12px; padding: 11px 20px; border-radius: 100px; background: var(--accent); color: var(--text-on-accent); transition: transform 220ms var(--ease); }
+.mp-enter:hover { transform: translateY(-2px); }
 .mp-modal-nav { display: flex; gap: 10px; margin-top: 18px; }
 .mp-modal-nav button { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text-3); border-bottom: 1px solid var(--border-soft); padding-bottom: 3px; }
 @media (max-width: 720px) { .mp-modal-inner { grid-template-columns: 1fr; } .mp-modal-cover { min-height: 200px; } .mp-modal-text { padding: 26px; } }

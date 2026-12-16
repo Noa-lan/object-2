@@ -162,6 +162,8 @@ export async function saveAudio(key, file) {
 /** 按元数据取回可播放地址；取不到返回 null */
 export async function loadAudio(meta) {
   if (!meta || meta.kind !== 'file' || !meta.key) return null
+  // 看别人的公开展时，配乐本体由公开端点内联返回，不能走按会话隔离的 /api/audio
+  if (meta.url && /^data:audio\//i.test(meta.url)) return meta.url
   const key = meta.key
 
   // 云端音频：先读本地缓存，未命中再向云端取并回填缓存

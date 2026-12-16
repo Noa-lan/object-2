@@ -18,6 +18,7 @@ import authRoutes from './routes/auth.js'
 import meRoutes from './routes/me.js'
 import archiveRoutes from './routes/archive.js'
 import audioRoutes from './routes/audio.js'
+import publicExhibitionRoutes from './routes/publicExhibition.js'
 import { socialRouter, adminRouter } from './routes/social.js'
 import { requireSameOrigin } from './auth.js'
 import { isDevExpose, mailChannel, mailApiProvider } from './mailer.js'
@@ -67,6 +68,7 @@ app.use('/api/auth', authRoutes)
 app.use('/api/me', meRoutes)
 app.use('/api/archive', archiveRoutes)
 app.use('/api/audio', audioRoutes)
+app.use('/api/exhibitions', publicExhibitionRoutes)
 app.use('/api/ai', aiRoutes)
 app.use('/api/community', communityRoutes)
 app.use('/api/social', socialRouter)
