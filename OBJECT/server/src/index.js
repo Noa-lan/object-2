@@ -70,7 +70,10 @@ app.use('/api/social', socialRouter)
 app.use('/api/admin', adminRouter)
 
 // 生产模式：托管前端构建产物，单端口对外（Render / 容器部署用）
-const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const __filename = (() => {
+  try { return fileURLToPath(import.meta.url) } catch { return '' }
+})()
+const __dirname = path.dirname(__filename)
 const clientDist = path.resolve(__dirname, '..', '..', 'client', 'dist')
 if (fs.existsSync(clientDist)) {
   app.use(express.static(clientDist))
@@ -94,7 +97,7 @@ const mailLog = () => {
   return '开发模式（只打印到控制台，不发邮件）'
 }
 
-const isDirectRun = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+const isDirectRun = Boolean(__filename) && process.argv[1] && path.resolve(process.argv[1]) === __filename
 
 if (isDirectRun) {
   ready().then(() => {

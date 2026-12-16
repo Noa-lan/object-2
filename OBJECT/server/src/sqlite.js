@@ -12,7 +12,10 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createClient } from '@libsql/client'
 
-const HERE = path.dirname(fileURLToPath(import.meta.url))
+// esbuild 把函数打包成 CJS 时 import.meta 会退化为空对象，需容错降级
+const HERE = (() => {
+  try { return path.dirname(fileURLToPath(import.meta.url)) } catch { return process.cwd() }
+})()
 export const DATA_DIR = process.env.OBJECT_DATA_DIR
   ? path.resolve(process.env.OBJECT_DATA_DIR)
   : path.join(HERE, '..', 'data')
