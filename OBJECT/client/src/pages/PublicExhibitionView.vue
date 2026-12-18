@@ -14,37 +14,49 @@ const route = useRoute()
 const ownerId = computed(() => /^[0-9]{1,18}$/.test(String(route.query.u || '')) ? String(route.query.u) : '')
 const remote = ref(null)
 const loadError = ref('')
+const loading = ref(Boolean(ownerId.value))
 const exhibition = computed(() => remote.value?.exhibition || store.exhibitions.find(e => e.slug === route.params.slug))
 const isPreview = computed(() => route.query.preview === '1')
-const visible = computed(() => exhibition.value && (exhibition.value.visibility === 'public' || isPreview.value))
+const visible = computed(() => !loading.value && exhibition.value && (exhibition.value.visibility === 'public' || isPreview.value))
 const items = computed(() => {
   if (remote.value) return remote.value.objects
   return exhibition.value ? (exhibition.value.objectIds || []).map(id => store.objectById(id)).filter(Boolean) : []
 })
-const curator = computed(() => remote.value?.owner?.displayName || curator)
+const curator = computed(() => remote.value?.owner?.displayName || store.user?.displayName || '')
 const fmt = (d) => d ? new Date(d).toLocaleDateString('zh-CN', { month: 'long', year: 'numeric' }) : ''
 
+let loadSeq = 0
 async function loadRemote() {
+  const seq = ++loadSeq
+  const u = ownerId.value
+  const slug = route.params.slug
   remote.value = null
   loadError.value = ''
+  loading.value = true
   try {
-    const data = await publicExhibitionApi.view(ownerId.value, route.params.slug)
+    const data = await publicExhibitionApi.view(u, slug)
+    if (seq !== loadSeq) return
     const ex = { ...data.exhibition }
-    // 配乐本体单独取，失败不影响展品展示；url 内联进 audio 供声音引擎直接播放
-    if (ex.audio?.kind === 'file' && ex.audio.mode === 'cloud') {
-      try {
-        const a = await publicExhibitionApi.audio(ownerId.value, route.params.slug)
-        ex.audio = { ...ex.audio, url: a.url }
-      } catch (e) { /* 取不到就当安静展厅 */ }
-    }
+    // 先渲染展品与文字：几 MB 的图片已经在这份响应里，配乐不必再挡在前面
     remote.value = { exhibition: ex, objects: data.objects || [], owner: data.owner || null }
+    loading.value = false
+    // 配乐本体异步补齐（失败就当安静展厅），url 内联进 audio 供声音引擎直接播放
+    if (ex.audio?.kind === 'file' && ex.audio.mode === 'cloud') {
+      publicExhibitionApi.audio(u, slug).then(a => {
+        if (seq !== loadSeq || !remote.value) return
+        remote.value.exhibition.audio = { ...remote.value.exhibition.audio, url: a.url }
+      }).catch(() => { /* 取不到就当安静展厅 */ })
+    }
   } catch (e) {
+    if (seq !== loadSeq) return
     loadError.value = e?.message || '这个链接没有指向 OBJECT. 里的展览。'
+  } finally {
+    if (seq === loadSeq) loading.value = false
   }
 }
 watch([ownerId, () => route.params.slug], () => {
   if (ownerId.value) loadRemote()
-  else { remote.value = null; loadError.value = ''; if (!store._loadedFor) store.loadFromServer() }
+  else { ++loadSeq; remote.value = null; loadError.value = ''; loading.value = false; if (!store._loadedFor) store.loadFromServer() }
 })
 
 /* 网格里的图缩小后，细节交给点击看大图：不牺牲原图可看性 */
@@ -87,7 +99,15 @@ onBeforeUnmount(() => {
       </div>
     </header>
 
-    <template v-if="visible">
+    <section v-if="loading" class="pub-loading" aria-live="polite">
+      <span class="eyebrow">展览 <span class="divider-dot">/</span> {{ route.params.slug }}</span>
+      <div class="pub-loading-mark"><span></span><span></span><span></span></div>
+      <h1 class="display">正在布展…</h1>
+      <p>正在把这场展览的展品与配乐送到你面前，请稍候。</p>
+      <div class="pub-loading-track"><i></i></div>
+    </section>
+
+    <template v-else-if="visible">
       <div class="pub-player"><ExhibitionAudioBar :exhibition="exhibition" theme="light" /></div>
       <section class="pub-hero">
         <div class="pub-hero-text reveal">
@@ -254,6 +274,18 @@ onBeforeUnmount(() => {
 .pub-footer-right p { font-size: 11.5px; color: var(--text-3); }
 .pub-wordmark-small { font-size: 9px; letter-spacing: 0.2em; color: var(--text-3); }
 .pub-wordmark-small span { color: var(--accent); }
+
+.pub-loading { min-height: calc(100vh - 68px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; padding: 40px; }
+.pub-loading h1 { font-size: clamp(36px, 5vw, 64px); }
+.pub-loading p { font-size: 13px; color: var(--text-2); max-width: 400px; line-height: 1.8; }
+.pub-loading-mark { display: flex; gap: 8px; align-items: flex-end; height: 26px; }
+.pub-loading-mark span { width: 3px; height: 10px; background: var(--accent); animation: pub-beat 1s ease-in-out infinite; }
+.pub-loading-mark span:nth-child(2) { animation-delay: .15s; }
+.pub-loading-mark span:nth-child(3) { animation-delay: .3s; }
+@keyframes pub-beat { 0%, 100% { height: 8px; opacity: .45; } 50% { height: 24px; opacity: 1; } }
+.pub-loading-track { width: 120px; height: 1px; background: var(--border); overflow: hidden; }
+.pub-loading-track i { display: block; width: 40%; height: 100%; background: var(--accent); animation: pub-slide 1.4s ease-in-out infinite; }
+@keyframes pub-slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
 
 .pub-locked { min-height: calc(100vh - 68px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; padding: 40px; }
 .pub-locked > svg { color: var(--accent); }
